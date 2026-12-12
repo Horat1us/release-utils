@@ -10,14 +10,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Horat1us/release-utils.git"
+    "url": "git+https://github.com/horat1us-oss/release-utils.git"
   },
   "author": "Alexander Letnikow",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/Horat1us/release-utils/issues"
+    "url": "https://github.com/horat1us-oss/release-utils/issues"
   },
-  "homepage": "https://github.com/Horat1us/release-utils#readme",
+  "homepage": "https://github.com/horat1us-oss/release-utils#readme",
   "bin": {
     "release": "release.js",
     "docker-build": "docker/build.sh",
