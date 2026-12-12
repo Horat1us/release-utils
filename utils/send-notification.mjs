@@ -3,7 +3,6 @@
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
-import axios from "axios";
 
 const TELEGRAM_BOT_PATH_PATTERN = /(\/bot)(\d+:[A-Za-z0-9_-]+)/g;
 const AUTH_HEADER_PATTERN = /((?:proxy-)?authorization\s*[:=]\s*(?:basic|bearer|token)\s+)([^\s'"\\,;]+)/gi;
@@ -82,11 +81,54 @@ export const formatErrorForLog = (error, secrets = collectSecrets()) => {
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const TRANSIENT_CODES = ["ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "ENOTFOUND", "EPIPE"];
+const TRANSIENT_CODES = [
+    "ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "ENOTFOUND", "EPIPE",
+    "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
+];
 const BACKOFF_MS = [1000, 3000];
 const MAX_SERVER_WAIT_MS = 30_000;
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// fetch reports network failures as "fetch failed" with the real code on `cause`, and a timeout as a
+// TimeoutError. Keep only the code and message, so no URL, header or cause reaches the caller.
+const toNetworkError = (error) => {
+    if (error && error.name === "TimeoutError") {
+        return Object.assign(new Error(`timeout of ${REQUEST_TIMEOUT_MS}ms exceeded`), { code: "ETIMEDOUT" });
+    }
+    const source = error && error.cause instanceof Error ? error.cause : error;
+    const message = source && typeof source.message === "string" ? source.message : "Unknown error";
+    return Object.assign(new Error(message), { code: source ? source.code : undefined });
+};
+
+// Resolves with the parsed JSON body; a non-2xx status rejects with a plain `response` for retries and logs.
+const requestJson = async (url, init) => {
+    let response;
+    let text;
+    try {
+        response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        text = await response.text();
+    } catch (error) {
+        throw toNetworkError(error);
+    }
+
+    let data = text;
+    try {
+        data = JSON.parse(text);
+    } catch {}
+
+    if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.response = {
+            status: response.status,
+            statusText: response.statusText,
+            headers: Object.fromEntries(response.headers),
+            data,
+        };
+        throw error;
+    }
+    return data;
+};
 
 const isTransientError = (error) => {
     const status = error && error.response && error.response.status;
@@ -182,7 +224,6 @@ export const sendNotification = async ({
     cwd = process.cwd(),
     telegramApiBaseUrl = "https://api.telegram.org",
     githubApiBaseUrl = "https://api.github.com",
-    httpClient = axios,
     sleep = defaultSleep,
 } = {}) => {
     const args = parseArguments(argv);
@@ -224,12 +265,12 @@ export const sendNotification = async ({
         return variables;
     }
 
-    function validateResponse(response) {
-        if (response.data && response.data.ok) {
-            return Promise.resolve(response.data.result);
+    function validateResponse(data) {
+        if (data && data.ok) {
+            return Promise.resolve(data.result);
         }
-        const description = response.data && typeof response.data.description === "string"
-            ? response.data.description
+        const description = data && typeof data.description === "string"
+            ? data.description
             : "Unknown Telegram API error";
         return Promise.reject(
             new Error(redactSecrets(`Telegram sendMessage failed: ${description}`, secrets))
@@ -240,13 +281,17 @@ export const sendNotification = async ({
         const apiKey = (env.BOT_API_KEY || "").trim();
         const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
-        const response = await withRetry("Telegram sendMessage", () => httpClient.post(url, {
-            "chat_id": env.CHAT_ID,
-            "parse_mode": "HTML",
-            "text": message,
-        }, { timeout: REQUEST_TIMEOUT_MS }), { sleep, secrets });
+        const data = await withRetry("Telegram sendMessage", () => requestJson(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                "chat_id": env.CHAT_ID,
+                "parse_mode": "HTML",
+                "text": message,
+            }),
+        }), { sleep, secrets });
 
-        return validateResponse(response);
+        return validateResponse(data);
     }
 
     /**
@@ -263,18 +308,16 @@ export const sendNotification = async ({
         const auth = Buffer.from(authToken, "utf-8");
         const tokenSecrets = collectSecrets({ ...env, GITHUB_AUTH_TOKEN: authToken });
 
-        const config = {
+        const init = {
             headers: {
                 "Authorization": "Basic " + auth.toString("base64"),
             },
-            timeout: REQUEST_TIMEOUT_MS,
         };
 
-        const response = await withRetry("GitHub getCommitInfo", () => httpClient.get(url, config), {
+        return await withRetry("GitHub getCommitInfo", () => requestJson(url, init), {
             sleep,
             secrets: tokenSecrets,
         });
-        return response.data;
     }
 
     /**
