@@ -194,6 +194,8 @@ phases:
 
 Опционально: `RELEASE_ENVIRONMENT` (dev|test|staging|production) — среда развёртывания, добавляет отдельную строку `Environment: <emoji> <label>.` перед версией. Приоритет: значение из `env.json` → аргумент `--environment=<env>` → переменная окружения `RELEASE_ENVIRONMENT`.
 
+Запросы к Telegram и GitHub имеют таймаут 10 с и до 3 попыток при сетевых ошибках, HTTP 429 (с учётом `retry_after` / `Retry-After`, не дольше 30 с) и 5xx. Если после повторов уведомление так и не отправлено, команда завершается с кодом `0` и предупреждением, чтобы не ронять успешный деплой; ошибки конфигурации (HTTP 4xx, `ok: false`, неверные аргументы, нет `env.json`) по-прежнему завершаются с ненулевым кодом. Если не удалось получить коммит из GitHub, используются `CODEBUILD_GIT_MESSAGE` / `CODEBUILD_GIT_AUTHOR`.
+
 ### Examples
     
 #### AWS CodeBuild

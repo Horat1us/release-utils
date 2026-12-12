@@ -44,6 +44,24 @@ async function getUnusedLocalPort() {
     return port;
 }
 
+const GITHUB_ENV = {
+    BOT_API_KEY: FAKE_BOT_TOKEN,
+    CHAT_ID: "-100123456",
+    GIT_COMMIT_MESSAGE: "test commit",
+    GIT_COMMIT_AUTHOR: "Author",
+    GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
+    GITHUB_REPOSITORY: "org/repo",
+    FAILURE: "0",
+    RELEASE_TYPE: "backend",
+};
+
+function captureWarnings() {
+    const warnings = [];
+    const original = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+    return { warnings, restore: () => { console.warn = original; } };
+}
+
 function assertNoSecrets(output) {
     assert.ok(!output.includes(FAKE_BOT_TOKEN), `Output leaked BOT_API_KEY: ${output}`);
     assert.ok(!output.includes(encodeURIComponent(FAKE_BOT_TOKEN)), `Output leaked encoded BOT_API_KEY: ${output}`);
@@ -148,6 +166,7 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
 
 test("sendNotification does not leak BOT_API_KEY when Telegram drops connection (ECONNRESET / socket hang up)", async () => {
     let requestSeen = false;
+    const { warnings, restore } = captureWarnings();
     await withMockServer(
         (req) => {
             requestSeen = true;
@@ -157,24 +176,20 @@ test("sendNotification does not leak BOT_API_KEY when Telegram drops connection 
             let caught;
             try {
                 await sendNotification({
-                    env: {
-                        BOT_API_KEY: FAKE_BOT_TOKEN,
-                        CHAT_ID: "-100123456",
-                        GIT_COMMIT_MESSAGE: "test commit",
-                        GIT_COMMIT_AUTHOR: "Author",
-                        GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
-                        GITHUB_REPOSITORY: "org/repo",
-                        FAILURE: "0",
-                        RELEASE_TYPE: "backend",
-                    },
+                    env: { ...GITHUB_ENV },
                     argv: ["node", "telegram-notify-deploy"],
                     telegramApiBaseUrl: baseUrl,
+                    sleep: async () => {},
                 });
             } catch (err) {
                 caught = err;
+            } finally {
+                restore();
             }
 
             assert.equal(requestSeen, true, "Expected mock server to receive the request");
+            assert.equal(caught.transient, true);
+            assertNoSecrets(warnings.join("\n"));
             assert.ok(caught instanceof Error, "Expected rejection");
             assert.equal(caught.isAxiosError, undefined);
             assert.equal(caught.config, undefined);
@@ -187,9 +202,12 @@ test("sendNotification does not leak BOT_API_KEY when Telegram drops connection 
     );
 });
 
-test("sendNotification preserves Telegram HTTP 400 description without leaking BOT_API_KEY", async () => {
+test("sendNotification preserves Telegram HTTP 400 description without leaking BOT_API_KEY or retrying", async () => {
+    let requests = 0;
+    const delays = [];
     await withMockServer(
         (req, res) => {
+            requests++;
             res.writeHead(400, { "Content-Type": "application/json" });
             res.end(JSON.stringify({
                 ok: false,
@@ -213,12 +231,16 @@ test("sendNotification preserves Telegram HTTP 400 description without leaking B
                     },
                     argv: ["node", "telegram-notify-deploy"],
                     telegramApiBaseUrl: baseUrl,
+                    sleep: async (ms) => { delays.push(ms); },
                 });
             } catch (err) {
                 caught = err;
             }
 
             assert.ok(caught instanceof Error);
+            assert.equal(requests, 1);
+            assert.notEqual(caught.transient, true);
+            assert.deepEqual(delays, []);
             assert.match(caught.message, /Telegram sendMessage failed \(HTTP 400/);
             assert.match(caught.message, /Bad Request: chat not found/);
             assertNoSecrets(util.inspect(caught, { depth: null }));
@@ -295,6 +317,7 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
             },
             async (baseUrl) => {
                 let caught;
+                const { warnings, restore } = captureWarnings();
                 try {
                     await sendNotification({
                         env: {
@@ -311,12 +334,16 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
                     });
                 } catch (err) {
                     caught = err;
+                } finally {
+                    restore();
                 }
 
+                // The GitHub lookup is optional: its failure is only a warning, the mock then rejects Telegram too.
+                assert.match(warnings.join("\n"), /GitHub getCommitInfo failed \(HTTP 401.*Bad credentials/);
+                assertNoSecrets(warnings.join("\n"));
                 assert.ok(caught instanceof Error);
                 assert.equal(caught.isAxiosError, undefined);
-                assert.match(caught.message, /GitHub getCommitInfo failed \(HTTP 401/);
-                assert.match(caught.message, /Bad credentials/);
+                assert.match(caught.message, /Telegram sendMessage failed \(HTTP 401/);
                 assertNoSecrets(util.inspect(caught, { depth: null }));
                 assertNoSecrets(
                     formatErrorForLog(
@@ -352,6 +379,7 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
             },
             async (baseUrl) => {
                 let caught;
+                const { warnings, restore } = captureWarnings();
                 try {
                     await sendNotification({
                         env: {
@@ -365,14 +393,20 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
                         cwd: tmpDir,
                         telegramApiBaseUrl: baseUrl,
                         githubApiBaseUrl: baseUrl,
+                        sleep: async () => {},
                     });
                 } catch (err) {
                     caught = err;
+                } finally {
+                    restore();
                 }
 
+                // The GitHub lookup is optional: its failure is a warning, then the mock drops the Telegram request too.
                 assert.equal(requestSeen, true, "Expected mock server to receive the request");
+                assert.match(warnings.join("\n"), /GitHub getCommitInfo failed \(ECONNRESET\):/);
+                assertNoSecrets(warnings.join("\n"));
                 assert.ok(caught instanceof Error);
-                assert.match(caught.message, /^GitHub getCommitInfo failed \(ECONNRESET\):/);
+                assert.match(caught.message, /^Telegram sendMessage failed \(ECONNRESET\):/);
                 assertNoSecrets(util.inspect(caught, { depth: null }));
             }
         );
@@ -381,7 +415,7 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
     }
 });
 
-test("CLI entrypoint (including via symlink) fails cleanly with zero token leakage on network failure", async () => {
+test("CLI entrypoint (including via symlink) exits 0 with a warning and zero token leakage on transient network failure", async () => {
     const deadPort = await getUnusedLocalPort();
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-bin-"));
     const symlinkPath = path.join(tmpDir, "telegram-notify-deploy");
@@ -409,10 +443,139 @@ test("CLI entrypoint (including via symlink) fails cleanly with zero token leaka
             }
         );
 
-        assert.equal(result.status, 255);
-        assert.match(result.stderr, /Telegram sendMessage failed/);
+        assert.equal(result.status, 0);
+        assert.match(result.stderr, /Warning: notification not sent after retries: Telegram sendMessage failed/);
         assertNoSecrets(result.stdout);
         assertNoSecrets(result.stderr);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("sendNotification retries once after Telegram resets the connection", async () => {
+    let requests = 0;
+    const delays = [];
+    await withMockServer(
+        (req, res) => {
+            requests++;
+            if (requests === 1) {
+                req.socket.destroy();
+                return;
+            }
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true, result: {} }));
+        },
+        async (baseUrl) => {
+            const { warnings, restore } = captureWarnings();
+            try {
+                await sendNotification({
+                    env: { ...GITHUB_ENV },
+                    argv: ["node", "telegram-notify-deploy"],
+                    telegramApiBaseUrl: baseUrl,
+                    sleep: async (ms) => { delays.push(ms); },
+                });
+            } finally {
+                restore();
+            }
+
+            assert.equal(requests, 2);
+            assert.deepEqual(delays, [1000]);
+            assert.deepEqual(warnings, ["Telegram sendMessage: attempt 1/3 failed (ECONNRESET), retrying in 1s"]);
+        }
+    );
+});
+
+test("sendNotification waits for Telegram retry_after on HTTP 429", async () => {
+    let requests = 0;
+    const delays = [];
+    await withMockServer(
+        (req, res) => {
+            requests++;
+            res.writeHead(requests === 1 ? 429 : 200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(requests === 1
+                ? { ok: false, error_code: 429, description: "Too Many Requests: retry after 2", parameters: { retry_after: 2 } }
+                : { ok: true, result: {} }));
+        },
+        async (baseUrl) => {
+            const { restore } = captureWarnings();
+            try {
+                await sendNotification({
+                    env: { ...GITHUB_ENV },
+                    argv: ["node", "telegram-notify-deploy"],
+                    telegramApiBaseUrl: baseUrl,
+                    sleep: async (ms) => { delays.push(ms); },
+                });
+            } finally {
+                restore();
+            }
+
+            assert.equal(requests, 2);
+            assert.deepEqual(delays, [2000]);
+        }
+    );
+});
+
+test("sendNotification falls back to CodeBuild git variables when the GitHub lookup keeps failing", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
+    const hits = { github: 0, telegram: [] };
+    try {
+        fs.writeFileSync(
+            path.join(tmpDir, "env.json"),
+            JSON.stringify({
+                CODEBUILD_BUILD_SUCCEEDING: "1",
+                CODEBUILD_PROJECT: "example-prod-service:1234",
+                CODEBUILD_RESOLVED_SOURCE_VERSION: "deadbeef1234",
+                CODEBUILD_GIT_MESSAGE: "fallback commit message",
+                CODEBUILD_GIT_AUTHOR: "Fallback Author",
+                RELEASE_TYPE: "backend",
+            })
+        );
+
+        await withMockServer(
+            (req, res) => {
+                let body = "";
+                req.on("data", (chunk) => { body += chunk; });
+                req.on("end", () => {
+                    if (req.url.startsWith("/bot")) {
+                        hits.telegram.push(JSON.parse(body).text);
+                        res.writeHead(200, { "Content-Type": "application/json" });
+                        res.end(JSON.stringify({ ok: true, result: {} }));
+                    } else {
+                        hits.github++;
+                        res.writeHead(500, { "Content-Type": "application/json" });
+                        res.end(JSON.stringify({ message: "Server Error" }));
+                    }
+                });
+            },
+            async (baseUrl) => {
+                const { warnings, restore } = captureWarnings();
+                try {
+                    await sendNotification({
+                        env: {
+                            BOT_API_KEY: FAKE_BOT_TOKEN,
+                            CHAT_ID: "-100123456",
+                            GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN,
+                            REPO_OWNER: "example-org",
+                            REPO_NAME: "example-repo",
+                        },
+                        argv: ["node", "telegram-notify-deploy"],
+                        cwd: tmpDir,
+                        telegramApiBaseUrl: baseUrl,
+                        githubApiBaseUrl: baseUrl,
+                        sleep: async () => {},
+                    });
+                } finally {
+                    restore();
+                }
+
+                assert.equal(hits.github, 3);
+                assert.equal(hits.telegram.length, 1);
+                assert.match(hits.telegram[0], /Fallback Author/);
+                assert.match(hits.telegram[0], /fallback commit message/);
+                assert.match(warnings.join("\n"), /falling back to CODEBUILD_GIT_MESSAGE/);
+                assertNoSecrets(warnings.join("\n"));
+            }
+        );
     } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }

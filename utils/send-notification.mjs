@@ -81,6 +81,51 @@ export const formatErrorForLog = (error, secrets = collectSecrets()) => {
     return redactSecrets(String(error), secrets);
 };
 
+const REQUEST_TIMEOUT_MS = 10_000;
+const TRANSIENT_CODES = ["ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "ENOTFOUND", "EPIPE"];
+const BACKOFF_MS = [1000, 3000];
+const MAX_SERVER_WAIT_MS = 30_000;
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isTransientError = (error) => {
+    const status = error && error.response && error.response.status;
+    if (status) {
+        return status === 429 || status >= 500;
+    }
+    return Boolean(error) && TRANSIENT_CODES.includes(error.code);
+};
+
+const getServerWaitMs = (error) => {
+    const response = error && error.response;
+    const seconds = Number.parseInt(
+        response?.data?.parameters?.retry_after ?? response?.headers?.["retry-after"],
+        10
+    );
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
+};
+
+export const withRetry = async (context, request, { attempts = 3, sleep = defaultSleep, secrets } = {}) => {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await request();
+        } catch (error) {
+            if (!isTransientError(error)) {
+                throw createSafeHttpError(context, error, secrets);
+            }
+            const delay = getServerWaitMs(error) ?? BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length) - 1];
+            if (attempt >= attempts || delay > MAX_SERVER_WAIT_MS) {
+                const wrapped = createSafeHttpError(context, error, secrets);
+                wrapped.transient = true;
+                throw wrapped;
+            }
+            const reason = error.response ? `HTTP ${error.response.status}` : error.code;
+            console.warn(`${context}: attempt ${attempt}/${attempts} failed (${reason}), retrying in ${delay / 1000}s`);
+            await sleep(delay);
+        }
+    }
+};
+
 const RELEASE_TYPES = {
     'android': { emoji: '🤖', label: 'Mobile Android' },
     'ios': { emoji: '🍎', label: 'Mobile iOS' },
@@ -138,6 +183,7 @@ export const sendNotification = async ({
     telegramApiBaseUrl = "https://api.telegram.org",
     githubApiBaseUrl = "https://api.github.com",
     httpClient = axios,
+    sleep = defaultSleep,
 } = {}) => {
     const args = parseArguments(argv);
     const secrets = collectSecrets(env);
@@ -194,16 +240,11 @@ export const sendNotification = async ({
         const apiKey = (env.BOT_API_KEY || "").trim();
         const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
-        let response;
-        try {
-            response = await httpClient.post(url, {
-                "chat_id": env.CHAT_ID,
-                "parse_mode": "HTML",
-                "text": message,
-            });
-        } catch (error) {
-            throw createSafeHttpError("Telegram sendMessage", error, secrets);
-        }
+        const response = await withRetry("Telegram sendMessage", () => httpClient.post(url, {
+            "chat_id": env.CHAT_ID,
+            "parse_mode": "HTML",
+            "text": message,
+        }, { timeout: REQUEST_TIMEOUT_MS }), { sleep, secrets });
 
         return validateResponse(response);
     }
@@ -225,15 +266,15 @@ export const sendNotification = async ({
         const config = {
             headers: {
                 "Authorization": "Basic " + auth.toString("base64"),
-            }
+            },
+            timeout: REQUEST_TIMEOUT_MS,
         };
 
-        try {
-            const response = await httpClient.get(url, config);
-            return response.data;
-        } catch (error) {
-            throw createSafeHttpError("GitHub getCommitInfo", error, tokenSecrets);
-        }
+        const response = await withRetry("GitHub getCommitInfo", () => httpClient.get(url, config), {
+            sleep,
+            secrets: tokenSecrets,
+        });
+        return response.data;
     }
 
     /**
@@ -279,12 +320,18 @@ export const sendNotification = async ({
                 repoOwner = env.REPO_OWNER;
                 repoName = env.REPO_NAME;
                 if (commitId && githubToken && repoOwner && repoName) {
-                    const response = await getCommitInfo(githubToken, commitId, repoOwner, repoName);
+                    try {
+                        const response = await getCommitInfo(githubToken, commitId, repoOwner, repoName);
 
-                    url = response.html_url;
-                    author = response.author.name;
-                    commitMessage = response.message;
-                } else if (variables.CODEBUILD_GIT_MESSAGE && variables.CODEBUILD_GIT_AUTHOR) {
+                        url = response.html_url;
+                        author = response.author?.name;
+                        commitMessage = response.message;
+                    } catch (error) {
+                        const reason = redactSecrets(error.message, secrets);
+                        console.warn(`Warning: ${reason}; falling back to CODEBUILD_GIT_MESSAGE / CODEBUILD_GIT_AUTHOR`);
+                    }
+                }
+                if (!(author && commitMessage) && variables.CODEBUILD_GIT_MESSAGE && variables.CODEBUILD_GIT_AUTHOR) {
                     commitMessage = variables.CODEBUILD_GIT_MESSAGE;
                     author = variables.CODEBUILD_GIT_AUTHOR;
                 }
@@ -364,6 +411,10 @@ if (isDirectExecution()) {
     sendNotification()
         .then(() => process.exit(0))
         .catch(error => {
+            if (error && error.transient === true) {
+                console.warn(`Warning: notification not sent after retries: ${redactSecrets(error.message)}`);
+                process.exit(0);
+            }
             console.error(formatErrorForLog(error));
             process.exit(-1);
         });
