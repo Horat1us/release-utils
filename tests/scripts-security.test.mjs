@@ -67,6 +67,11 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
                     CODEBUILD_BUILD_NUMBER: "42",
                     CODEBUILD_BUILD_SUCCEEDING: "1",
                     CODEBUILD_RESOLVED_SOURCE_VERSION: "deadbeef1234",
+                    CODEBUILD_INITIATOR: "codepipeline/example-pipeline",
+                    CODEBUILD_SRC_DIR: "/codebuild/output/src/src",
+                    CODEBUILD_START_TIME: "1700000000000",
+                    CODEBUILD_WEBHOOK_TRIGGER: "pr/12",
+                    CODEBUILD_WEBHOOK_HEAD_REF: "refs/heads/feature",
                     RELEASE_TYPE: "backend",
                     RELEASE_ENVIRONMENT: "production",
                     ...secrets,
@@ -88,6 +93,11 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
         assert.equal(parsed.CODEBUILD_BUILD_NUMBER, "42");
         assert.equal(parsed.CODEBUILD_BUILD_SUCCEEDING, "1");
         assert.equal(parsed.CODEBUILD_RESOLVED_SOURCE_VERSION, "deadbeef1234");
+        assert.equal(parsed.CODEBUILD_INITIATOR, "codepipeline/example-pipeline");
+        assert.equal(parsed.CODEBUILD_SRC_DIR, "/codebuild/output/src/src");
+        assert.equal(parsed.CODEBUILD_START_TIME, "1700000000000");
+        assert.equal(parsed.CODEBUILD_WEBHOOK_TRIGGER, "pr/12");
+        assert.equal(parsed.CODEBUILD_WEBHOOK_HEAD_REF, "refs/heads/feature");
         assert.equal(parsed.RELEASE_TYPE, "backend");
         assert.equal(parsed.RELEASE_ENVIRONMENT, "production");
 
@@ -101,7 +111,7 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
     }
 });
 
-test("docker/build.sh forwards DOCKER_BUILD_ARGS by name without exposing secret values in logs or argv", () => {
+test("docker/build.sh exports computed vars and forwards DOCKER_BUILD_ARGS by name without exposing secret values", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-docker-build-"));
     const stubBin = path.join(tmpDir, "bin");
     const workDir = path.join(tmpDir, "app");
@@ -119,7 +129,7 @@ test("docker/build.sh forwards DOCKER_BUILD_ARGS by name without exposing secret
             `#!/bin/sh
 printf '%s\\n' "$*" >> "${dockerLog}"
 if [ "$1" = "build" ]; then
-  printf '%s' "$SECRET_BUILD_TOKEN" > "${envCheckFile}"
+  printf '%s|%s' "$SECRET_BUILD_TOKEN" "$IMAGE_TAG" > "${envCheckFile}"
 fi
 `
         );
@@ -133,7 +143,7 @@ fi
                 encoding: "utf8",
                 env: {
                     PATH: `${stubBin}:${process.env.PATH}`,
-                    DOCKER_BUILD_ARGS: "SECRET_BUILD_TOKEN PUBLIC_FLAG",
+                    DOCKER_BUILD_ARGS: "SECRET_BUILD_TOKEN IMAGE_TAG PUBLIC_FLAG",
                     SECRET_BUILD_TOKEN: secretValue,
                     PUBLIC_FLAG: "enabled",
                 },
@@ -146,8 +156,8 @@ fi
 
         const dockerCalls = fs.readFileSync(dockerLog, "utf8");
         assert.ok(!dockerCalls.includes(secretValue), `Secret leaked into docker argv: ${dockerCalls}`);
-        assert.match(dockerCalls, /--build-arg SECRET_BUILD_TOKEN --build-arg PUBLIC_FLAG/);
-        assert.equal(fs.readFileSync(envCheckFile, "utf8"), secretValue);
+        assert.match(dockerCalls, /--build-arg SECRET_BUILD_TOKEN --build-arg IMAGE_TAG --build-arg PUBLIC_FLAG/);
+        assert.equal(fs.readFileSync(envCheckFile, "utf8"), `${secretValue}|1.2.3`);
 
         const imageDefs = JSON.parse(fs.readFileSync(path.join(workDir, "imagedefinitions.json"), "utf8"));
         assert.deepEqual(imageDefs, [{ name: "app", imageUri: "docker.io/exampleapp:1.2.3" }]);
@@ -230,6 +240,63 @@ fi
 
         const updateArgs = fs.readFileSync(updateArgsFile, "utf8");
         assert.match(updateArgs, /--task-definition example:2/);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("aws/ecs/deploy.sh exits with a clear error when imagedefinitions.json is missing", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-missing-"));
+    try {
+        const result = spawnSync("bash", [ECS_DEPLOY_SCRIPT], {
+            cwd: tmpDir,
+            encoding: "utf8",
+            env: {
+                PATH: process.env.PATH,
+                AWS_DEFAULT_REGION: "eu-central-1",
+                ECS_TASK_FAMILY: "example",
+                ECS_CLUSTER: "example-cluster",
+                ECS_SERVICE_NAME: "example-svc",
+            },
+        });
+
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /imagedefinitions\.json missing or has no imageUri/);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("aws/ecs/deploy.sh stops directly when aws ecs describe-task-definition fails", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-fail-"));
+    const stubBin = path.join(tmpDir, "bin");
+    fs.mkdirSync(stubBin);
+
+    try {
+        fs.writeFileSync(
+            path.join(tmpDir, "imagedefinitions.json"),
+            JSON.stringify([{ name: "app", imageUri: "123456789012.dkr.ecr.eu-central-1.amazonaws.com/example:99" }])
+        );
+        writeExecutable(
+            path.join(stubBin, "aws"),
+            "#!/bin/sh\necho 'An error occurred (ClientException) when calling DescribeTaskDefinition' >&2\nexit 254\n"
+        );
+
+        const result = spawnSync("bash", [ECS_DEPLOY_SCRIPT], {
+            cwd: tmpDir,
+            encoding: "utf8",
+            env: {
+                PATH: `${stubBin}:${process.env.PATH}`,
+                AWS_DEFAULT_REGION: "eu-central-1",
+                ECS_TASK_FAMILY: "example",
+                ECS_CLUSTER: "example-cluster",
+                ECS_SERVICE_NAME: "example-svc",
+            },
+        });
+
+        assert.equal(result.status, 254);
+        assert.match(result.stderr, /DescribeTaskDefinition/);
+        assert.ok(!result.stderr.includes("parse error"), `Unexpected jq parse error: ${result.stderr}`);
     } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }

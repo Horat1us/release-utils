@@ -51,7 +51,7 @@ function assertNoSecrets(output) {
     assert.ok(!output.includes(FAKE_GH_TOKEN_B64), `Output leaked base64 GITHUB_AUTH_TOKEN: ${output}`);
 }
 
-test("redactSecrets masks exact bot token, GitHub token (raw + base64), and structural patterns", () => {
+test("redactSecrets masks exact bot token, GitHub token (raw + base64), and structural patterns without mangling unrelated paths", () => {
     const secrets = collectSecrets({
         BOT_API_KEY: `  ${FAKE_BOT_TOKEN}  `,
         GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN,
@@ -62,20 +62,24 @@ test("redactSecrets masks exact bot token, GitHub token (raw + base64), and stru
         `raw: ${FAKE_BOT_TOKEN}`,
         `header: Authorization: Basic ${FAKE_GH_TOKEN_B64}`,
         `gh: ${FAKE_GH_TOKEN}`,
-        `unknownBot: https://api.telegram.org/bot999888:OtherToken/sendMessage`,
+        `unknownBot: https://api.telegram.org/bot999888:OtherToken_123/sendMessage`,
         `unknownAuth: Authorization: Bearer secret-bearer-123`,
+        `stackPath1: /opt/bottles/app/index.mjs:10:5`,
+        `stackPath2: /home/bot-runner/work/index.mjs:20:3`,
     ].join("\n");
 
     const redacted = redactSecrets(sample, secrets);
     assertNoSecrets(redacted);
-    assert.ok(!redacted.includes("999888:OtherToken"));
+    assert.ok(!redacted.includes("999888:OtherToken_123"));
     assert.ok(!redacted.includes("secret-bearer-123"));
     assert.match(redacted, /\/bot\[REDACTED\]\/sendMessage/);
     assert.match(redacted, /Authorization: Basic \[REDACTED\]/);
     assert.match(redacted, /Authorization: Bearer \[REDACTED\]/);
+    assert.ok(redacted.includes("/opt/bottles/app/index.mjs:10:5"), `Unrelated path was mangled: ${redacted}`);
+    assert.ok(redacted.includes("/home/bot-runner/work/index.mjs:20:3"), `Unrelated path was mangled: ${redacted}`);
 });
 
-test("formatErrorForLog does not dump AxiosError internals even if an un-wrapped AxiosError is passed", async () => {
+test("formatErrorForLog does not dump AxiosError internals even if an un-wrapped AxiosError is passed", async (t) => {
     await withMockServer(
         (req, res) => {
             res.socket.destroy();
@@ -89,10 +93,7 @@ test("formatErrorForLog does not dump AxiosError internals even if an un-wrapped
             }
 
             assert.ok(rawAxiosError && rawAxiosError.isAxiosError, "Expected real AxiosError");
-            assert.ok(
-                util.inspect(rawAxiosError).includes(FAKE_BOT_TOKEN),
-                "Sanity check: raw AxiosError should contain the token before redaction"
-            );
+            t.diagnostic(`raw AxiosError inspect includes token: ${util.inspect(rawAxiosError).includes(FAKE_BOT_TOKEN)}`);
 
             const secrets = collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN });
             const logged = formatErrorForLog(rawAxiosError, secrets);

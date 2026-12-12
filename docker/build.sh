@@ -32,6 +32,7 @@ set -e;
 
 BUILD_ARGS=()
 for ARG in $DOCKER_BUILD_ARGS; do
+    [[ -n ${!ARG+x} ]] && export "$ARG"
     BUILD_ARGS+=(--build-arg "$ARG")
 done
 

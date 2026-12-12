@@ -146,6 +146,8 @@ codebuild-export-git-env > env.json
 
 ### Exported Variables
 
+Derived variables set by the script:
+
 | Variable | Description |
 |---|---|
 | `CI` | Always `true` |
@@ -162,6 +164,12 @@ codebuild-export-git-env > env.json
 | `CODEBUILD_PROJECT` | Project name derived from `CODEBUILD_BUILD_ID` |
 | `CODEBUILD_BUILD_URL` | Direct link to this build in the AWS Console |
 
+Passed-through variables (included only when set in the environment):
+
+- CodeBuild metadata: `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME`
+- CodeBuild webhook metadata: `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER`
+- Region & release metadata: `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`
+
 ### Example (buildspec.yml)
 
 ```yaml
@@ -174,9 +182,9 @@ phases:
 ## Telegram-notify
 Поддерживает отправку сообщений 2 вариантами:
 
-1. Когда в текущей папке есть файл env.json и в нем лежат все переменные, полученные путем выполнения команды `codebuild-export-git-env`
-на стадии билда проекта на AWS Codebuild. А также существуют переменные REPO_OWNER (владелец репозитория) и
-GITHUB_AUTH_TOKEN (токен авторизации к github).
+1. Когда в текущей папке есть файл `env.json` с разрешёнными переменными контекста сборки, полученными путем выполнения команды `codebuild-export-git-env`
+на стадии билда проекта на AWS CodeBuild. А также существуют переменные `REPO_OWNER` (владелец репозитория) и
+`GITHUB_AUTH_TOKEN` (токен авторизации к GitHub).
 2. При наличии переменных окружения таких как: GIT_COMMIT_MESSAGE, GIT_COMMIT_AUTHOR, GIT_COMMIT_URL, GITHUB_REPOSITORY
 (например: "facebook/react"), FAILURE (0 | 1).
 

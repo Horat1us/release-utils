@@ -5,7 +5,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import axios from "axios";
 
-const TELEGRAM_BOT_PATH_PATTERN = /(\/bot)([^/\s'"\\]+)(?=\/|\s|$|['"\\])/gi;
+const TELEGRAM_BOT_PATH_PATTERN = /(\/bot)(\d+:[A-Za-z0-9_-]+)/g;
 const AUTH_HEADER_PATTERN = /((?:proxy-)?authorization\s*[:=]\s*(?:basic|bearer|token)\s+)([^\s'"\\,;]+)/gi;
 
 export const collectSecrets = (env = process.env) => {
