@@ -39,7 +39,7 @@ if [[ -n $_BASE ]]; then
     #   - static.conf is include-d inside the existing server{} block in nginx.conf,
     #     so it must NOT contain a server{} wrapper.
     docker build -t $DOCKER_IMAGE --rm --compress -f- ${1-$(pwd)} <<EOF
-FROM docker.io/bobra/nginx:1.31.4.4
+FROM docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea
 COPY . /static/
 RUN sed -i 's/php.conf/static.conf/' /etc/nginx/nginx.conf && \
     printf 'include /etc/nginx/mime.types;\ndefault_type application/octet-stream;\n\nlocation = ${_BASE} {\n  root /static;\n  try_files /${FALLBACK_FILE} =404;\n}\n\nlocation ~* ^${_BASE}/.+\.(map|log)$ {\n  deny all;\n}\n\nlocation ~* ^${_BASE}/(.+\.(jpg|jpeg|gif|png|webp|avif|ico|svg|css|js|woff|woff2|ttf|eot))$ {\n  alias /static/\$1;\n  access_log off;\n  expires 1y;\n  add_header Cache-Control "public, immutable";\n  add_header Vary "Accept-Encoding";\n  gzip_static on;\n  brotli_static on;\n}\n\nlocation ${_BASE}/ {\n  alias /static/;\n  try_files \$uri ${_BASE}/${FALLBACK_FILE};\n}\n\nclient_max_body_size 1m;\n' > /etc/nginx/static.conf
@@ -47,7 +47,7 @@ EOF
 else
     # Root-serve mode (default)
     docker build -t $DOCKER_IMAGE --rm --compress -f- ${1-$(pwd)} <<EOF
-FROM docker.io/bobra/nginx:1.31.4.4
+FROM docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea
 COPY . /static/
 RUN sed -i 's/php.conf/static.conf/' /etc/nginx/nginx.conf && \
     sed -i "s|/index.html|/${FALLBACK_FILE}|g" /etc/nginx/static.conf
