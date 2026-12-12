@@ -165,11 +165,11 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
 });
 
 test("sendNotification does not leak BOT_API_KEY when Telegram drops connection (ECONNRESET / socket hang up)", async () => {
-    let requestSeen = false;
+    let requests = 0;
     const { warnings, restore } = captureWarnings();
     await withMockServer(
         (req) => {
-            requestSeen = true;
+            requests++;
             req.socket.destroy();
         },
         async (baseUrl) => {
@@ -187,7 +187,7 @@ test("sendNotification does not leak BOT_API_KEY when Telegram drops connection 
                 restore();
             }
 
-            assert.equal(requestSeen, true, "Expected mock server to receive the request");
+            assert.equal(requests, 3, "Expected all 3 attempts");
             assert.equal(caught.transient, true);
             assertNoSecrets(warnings.join("\n"));
             assert.ok(caught instanceof Error, "Expected rejection");
@@ -447,6 +447,16 @@ test("CLI entrypoint (including via symlink) exits 0 with a warning and zero tok
         assert.match(result.stderr, /Warning: notification not sent after retries: Telegram sendMessage failed/);
         assertNoSecrets(result.stdout);
         assertNoSecrets(result.stderr);
+
+        // A configuration error is not transient and still fails the build.
+        const invalid = spawnSync(
+            process.execPath,
+            [symlinkPath, "--release-type=bogus"],
+            { encoding: "utf8", env: { PATH: process.env.PATH, ...GITHUB_ENV } }
+        );
+        assert.equal(invalid.status, 255);
+        assert.match(invalid.stderr, /Invalid release type "bogus"/);
+        assertNoSecrets(invalid.stderr);
     } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -511,6 +521,35 @@ test("sendNotification waits for Telegram retry_after on HTTP 429", async () => 
 
             assert.equal(requests, 2);
             assert.deepEqual(delays, [2000]);
+        }
+    );
+});
+
+test("sendNotification stops retrying when Retry-After asks for more than 30 s", async () => {
+    let requests = 0;
+    const delays = [];
+    await withMockServer(
+        (req, res) => {
+            requests++;
+            res.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
+            res.end(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests" }));
+        },
+        async (baseUrl) => {
+            let caught;
+            try {
+                await sendNotification({
+                    env: { ...GITHUB_ENV },
+                    argv: ["node", "telegram-notify-deploy"],
+                    telegramApiBaseUrl: baseUrl,
+                    sleep: async (ms) => { delays.push(ms); },
+                });
+            } catch (err) {
+                caught = err;
+            }
+
+            assert.equal(requests, 1);
+            assert.deepEqual(delays, []);
+            assert.equal(caught.transient, true);
         }
     );
 });

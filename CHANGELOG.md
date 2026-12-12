@@ -7,10 +7,10 @@
   - Derived: `CI`, `CODEBUILD`, `CODEBUILD_ACCOUNT_ID`, `CODEBUILD_GIT_AUTHOR`, `CODEBUILD_GIT_AUTHOR_EMAIL`, `CODEBUILD_GIT_BRANCH`, `CODEBUILD_GIT_COMMIT`, `CODEBUILD_GIT_MESSAGE`, `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_GIT_TAG`, `CODEBUILD_PROJECT`, `CODEBUILD_PULL_REQUEST`, `CODEBUILD_BUILD_URL`
   - Passed through when present: `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME`, `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER`, `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`
   - Builds that previously relied on arbitrary custom environment variables being copied into `env.json` must pass them explicitly via other means.
-- `telegram-notify-deploy`: exits `0` with a warning when the notification fails only because of transient network/server errors after retries, so a finished deploy no longer fails the build. Configuration errors (HTTP 4xx, `ok: false`, bad arguments, missing `env.json`) still exit non-zero.
+- `telegram-notify-deploy`: exits `0` with a warning when the notification fails only because of transient network/server errors after retries, so a finished deploy no longer fails the build. Configuration errors (Telegram HTTP 4xx, `ok: false`, bad arguments, missing `env.json`) still exit non-zero. A failed GitHub commit lookup, including HTTP 4xx, is only a warning.
 
 ### Added
-- `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After` up to 30 s) and 5xx. A retried message may rarely be delivered twice.
+- `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
 - `telegram-notify-deploy`: a failed GitHub commit lookup now falls back to `CODEBUILD_GIT_MESSAGE` / `CODEBUILD_GIT_AUTHOR` instead of aborting.
 
 ### Security
