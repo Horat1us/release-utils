@@ -28,14 +28,16 @@ else
     IMAGE_TAG=${IMAGE_TAG-$(jq -r '.version' ./package.json 2>/dev/null)}
 fi;
 
-set -ex;
+set -e;
 
 BUILD_ARGS=()
 for ARG in $DOCKER_BUILD_ARGS; do
-    BUILD_ARGS+=(--build-arg "$ARG=${!ARG}")
+    BUILD_ARGS+=(--build-arg "$ARG")
 done
 
 DOCKER_IMAGE="${DOCKER_REGISTRY}/${IMAGE_REPOSITORY}:${IMAGE_TAG}"
-docker build -t $DOCKER_IMAGE --rm --compress -f $DOCKERFILE "${BUILD_ARGS[@]}" $BUILD_CONTEXT
-docker push $DOCKER_IMAGE
-printf '[{"name":"%s","imageUri":"%s"}]' $CONTAINER_NAME $DOCKER_IMAGE > imagedefinitions.json
+echo "Building ${DOCKER_IMAGE}"
+docker build -t "$DOCKER_IMAGE" --rm --compress -f "$DOCKERFILE" "${BUILD_ARGS[@]}" "$BUILD_CONTEXT"
+echo "Pushing ${DOCKER_IMAGE}"
+docker push "$DOCKER_IMAGE"
+printf '[{"name":"%s","imageUri":"%s"}]' "$CONTAINER_NAME" "$DOCKER_IMAGE" > imagedefinitions.json

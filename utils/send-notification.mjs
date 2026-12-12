@@ -2,7 +2,84 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { fileURLToPath } from "url";
 import axios from "axios";
+
+const TELEGRAM_BOT_PATH_PATTERN = /(\/bot)([^/\s'"\\]+)(?=\/|\s|$|['"\\])/gi;
+const AUTH_HEADER_PATTERN = /((?:proxy-)?authorization\s*[:=]\s*(?:basic|bearer|token)\s+)([^\s'"\\,;]+)/gi;
+
+export const collectSecrets = (env = process.env) => {
+    const candidates = new Set();
+
+    const add = (value) => {
+        if (typeof value === "string" && value.length > 0) {
+            candidates.add(value);
+        }
+    };
+
+    const botApiKey = env.BOT_API_KEY;
+    if (typeof botApiKey === "string" && botApiKey.trim().length > 0) {
+        const trimmed = botApiKey.trim();
+        add(botApiKey);
+        add(trimmed);
+        add(encodeURIComponent(trimmed));
+    }
+
+    const githubToken = env.GITHUB_AUTH_TOKEN;
+    if (typeof githubToken === "string" && githubToken.trim().length > 0) {
+        const trimmed = githubToken.trim();
+        add(githubToken);
+        add(trimmed);
+        add(Buffer.from(githubToken, "utf-8").toString("base64"));
+        add(Buffer.from(trimmed, "utf-8").toString("base64"));
+    }
+
+    return Array.from(candidates).sort((a, b) => b.length - a.length);
+};
+
+export const redactSecrets = (input, secrets = collectSecrets()) => {
+    let text = typeof input === "string" ? input : String(input);
+
+    for (const secret of secrets) {
+        if (secret) {
+            text = text.split(secret).join("[REDACTED]");
+        }
+    }
+
+    return text
+        .replace(TELEGRAM_BOT_PATH_PATTERN, "$1[REDACTED]")
+        .replace(AUTH_HEADER_PATTERN, "$1[REDACTED]");
+};
+
+export const createSafeHttpError = (context, error, secrets = collectSecrets()) => {
+    let message;
+
+    if (error && error.response) {
+        const { status, statusText, data } = error.response;
+        const detail = data && typeof data === "object"
+            ? (typeof data.description === "string" ? data.description
+                : (typeof data.message === "string" ? data.message : ""))
+            : "";
+        const statusPart = `HTTP ${status}${statusText ? ` ${statusText}` : ""}`;
+        message = `${context} failed (${statusPart})${detail ? `: ${detail}` : ""}`;
+    } else {
+        const code = error && typeof error.code === "string" ? error.code : "";
+        const detail = error && typeof error.message === "string" && error.message.length > 0
+            ? error.message
+            : "Unknown error";
+        message = `${context} failed${code ? ` (${code})` : ""}: ${detail}`;
+    }
+
+    return new Error(redactSecrets(message, secrets));
+};
+
+export const formatErrorForLog = (error, secrets = collectSecrets()) => {
+    if (error instanceof Error) {
+        const summary = error.stack || `${error.name}: ${error.message}`;
+        return redactSecrets(summary, secrets);
+    }
+    return redactSecrets(String(error), secrets);
+};
 
 const RELEASE_TYPES = {
     'android': { emoji: '🤖', label: 'Mobile Android' },
@@ -20,8 +97,8 @@ const ENVIRONMENTS = {
     'production': { emoji: '🚀', label: 'Production' }
 };
 
-const parseArguments = () => {
-    const args = process.argv.slice(2);
+const parseArguments = (argv = process.argv) => {
+    const args = argv.slice(2);
     const parsed = {};
     
     for (const arg of args) {
@@ -54,13 +131,21 @@ const getEnvironmentLabel = (environment) => {
     return config ? `${config.emoji} ${config.label}` : '';
 };
 
-const sendNotification = async () => {
-    const args = parseArguments();
+export const sendNotification = async ({
+    env = process.env,
+    argv = process.argv,
+    cwd = process.cwd(),
+    telegramApiBaseUrl = "https://api.telegram.org",
+    githubApiBaseUrl = "https://api.github.com",
+    httpClient = axios,
+} = {}) => {
+    const args = parseArguments(argv);
+    const secrets = collectSecrets(env);
 
     const validTypesList = Object.keys(RELEASE_TYPES).join('|');
 
     const resolveReleaseType = (fromEnvJson) => {
-        const type = fromEnvJson || args.releaseType || process.env.RELEASE_TYPE;
+        const type = fromEnvJson || args.releaseType || env.RELEASE_TYPE;
         if (!type) {
             console.warn(`Warning: --release-type argument is available. Usage: --release-type=${validTypesList}`);
         } else if (!validateReleaseType(type)) {
@@ -70,22 +155,22 @@ const sendNotification = async () => {
     };
 
     const resolveEnvironment = (fromEnvJson) => {
-        const env = fromEnvJson || args.environment || process.env.RELEASE_ENVIRONMENT;
-        if (env && !validateEnvironment(env)) {
-            throw new Error(`Error: Invalid environment "${env}". Valid environments: ${Object.keys(ENVIRONMENTS).join(', ')}`);
+        const resolvedEnv = fromEnvJson || args.environment || env.RELEASE_ENVIRONMENT;
+        if (resolvedEnv && !validateEnvironment(resolvedEnv)) {
+            throw new Error(`Error: Invalid environment "${resolvedEnv}". Valid environments: ${Object.keys(ENVIRONMENTS).join(', ')}`);
         }
-        return env;
+        return resolvedEnv;
     };
 
     const getVariables = async () => {
-        const environment = await fs.promises.readFile(path.resolve("./env.json"), "utf8");
+        const environment = await fs.promises.readFile(path.resolve(cwd, "./env.json"), "utf8");
 
         const variables = JSON.parse(environment);
 
         try {
-            await fs.promises.access(path.resolve("./meta.json"), fs.constants.F_OK)
+            await fs.promises.access(path.resolve(cwd, "./meta.json"), fs.constants.F_OK)
 
-            const meta = await fs.promises.readFile(path.resolve("./meta.json"), "utf8");
+            const meta = await fs.promises.readFile(path.resolve(cwd, "./meta.json"), "utf8");
 
             variables.META_VERSION = JSON.parse(meta).version;
         } catch (err) {}
@@ -94,23 +179,33 @@ const sendNotification = async () => {
     }
 
     function validateResponse(response) {
-        if (response.data.ok) {
+        if (response.data && response.data.ok) {
             return Promise.resolve(response.data.result);
         }
-        console.error(`Telegram Request to "${response.config.url}" failed: ${response.data.description}`);
-        return Promise.reject(new Error(response.data.description));
+        const description = response.data && typeof response.data.description === "string"
+            ? response.data.description
+            : "Unknown Telegram API error";
+        return Promise.reject(
+            new Error(redactSecrets(`Telegram sendMessage failed: ${description}`, secrets))
+        );
     }
 
     async function sendMessage(message) {
-        const apiKey = process.env.BOT_API_KEY || "";
-        const url = `https://api.telegram.org/bot${apiKey.trim()}/sendMessage`;
+        const apiKey = (env.BOT_API_KEY || "").trim();
+        const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
-        return await axios.post(url.toString(), {
-            "chat_id": process.env.CHAT_ID,
-            "parse_mode": "HTML",
-            "text": message,
-        })
-            .then(response => validateResponse(response));
+        let response;
+        try {
+            response = await httpClient.post(url, {
+                "chat_id": env.CHAT_ID,
+                "parse_mode": "HTML",
+                "text": message,
+            });
+        } catch (error) {
+            throw createSafeHttpError("Telegram sendMessage", error, secrets);
+        }
+
+        return validateResponse(response);
     }
 
     /**
@@ -119,11 +214,13 @@ const sendNotification = async () => {
      * @param {string} repoOwner
      * @param {string} repoName
      */
-    const getCommitInfo = (authToken, commitSha, repoOwner, repoName) => {
-        const url = "https://api.github.com/repos/" + encodeURIComponent(repoOwner) + "/" + encodeURIComponent(repoName)
-            +"/git/commits/" + encodeURIComponent(commitSha);
+    const getCommitInfo = async (authToken, commitSha, repoOwner, repoName) => {
+        const url = githubApiBaseUrl.replace(/\/+$/, "")
+            + "/repos/" + encodeURIComponent(repoOwner) + "/" + encodeURIComponent(repoName)
+            + "/git/commits/" + encodeURIComponent(commitSha);
 
         const auth = Buffer.from(authToken, "utf-8");
+        const tokenSecrets = collectSecrets({ ...env, GITHUB_AUTH_TOKEN: authToken });
 
         const config = {
             headers: {
@@ -131,8 +228,12 @@ const sendNotification = async () => {
             }
         };
 
-        return axios.get(url, config)
-            .then(response => response.data);
+        try {
+            const response = await httpClient.get(url, config);
+            return response.data;
+        } catch (error) {
+            throw createSafeHttpError("GitHub getCommitInfo", error, tokenSecrets);
+        }
     }
 
     /**
@@ -174,9 +275,9 @@ const sendNotification = async () => {
                 project = (variables.CODEBUILD_PROJECT || "").split(":")[0];
 
                 commitId = variables.CODEBUILD_RESOLVED_SOURCE_VERSION;
-                githubToken = process.env.GITHUB_AUTH_TOKEN;
-                repoOwner = process.env.REPO_OWNER;
-                repoName = process.env.REPO_NAME;
+                githubToken = env.GITHUB_AUTH_TOKEN;
+                repoOwner = env.REPO_OWNER;
+                repoName = env.REPO_NAME;
                 if (commitId && githubToken && repoOwner && repoName) {
                     const response = await getCommitInfo(githubToken, commitId, repoOwner, repoName);
 
@@ -193,11 +294,11 @@ const sendNotification = async () => {
                 break;
 
             case "github":
-                isSucceed = !Number(process.env.FAILURE);
-                project = process.env.GITHUB_REPOSITORY;
-                url = process.env.GIT_COMMIT_URL;
-                author = process.env.GIT_COMMIT_AUTHOR;
-                commitMessage = process.env.GIT_COMMIT_MESSAGE;
+                isSucceed = !Number(env.FAILURE);
+                project = env.GITHUB_REPOSITORY;
+                url = env.GIT_COMMIT_URL;
+                author = env.GIT_COMMIT_AUTHOR;
+                commitMessage = env.GIT_COMMIT_MESSAGE;
                 break;
         }
 
@@ -234,10 +335,10 @@ const sendNotification = async () => {
         return message;
     }
 
-    if (process.env.GIT_COMMIT_MESSAGE
-        && process.env.GIT_COMMIT_AUTHOR
-        && process.env.GIT_COMMIT_URL
-        && process.env.GITHUB_REPOSITORY) {
+    if (env.GIT_COMMIT_MESSAGE
+        && env.GIT_COMMIT_AUTHOR
+        && env.GIT_COMMIT_URL
+        && env.GITHUB_REPOSITORY) {
 
         const message = await getMessage("github", undefined, resolveReleaseType(), resolveEnvironment());
         return await sendMessage(message);
@@ -245,12 +346,25 @@ const sendNotification = async () => {
 
     const variables = await getVariables();
     const message = await getMessage("aws", variables, resolveReleaseType(variables.RELEASE_TYPE), resolveEnvironment(variables.RELEASE_ENVIRONMENT));
-    await sendMessage(message);
+    return await sendMessage(message);
 }
 
-sendNotification()
-    .then(() => process.exit(0))
-    .catch(error => {
-        console.error(error);
-        process.exit(-1);
-    });
+const isDirectExecution = () => {
+    if (!process.argv[1]) {
+        return false;
+    }
+    try {
+        return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+    } catch {
+        return false;
+    }
+};
+
+if (isDirectExecution()) {
+    sendNotification()
+        .then(() => process.exit(0))
+        .catch(error => {
+            console.error(formatErrorForLog(error));
+            process.exit(-1);
+        });
+}

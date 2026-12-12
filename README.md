@@ -132,7 +132,7 @@ When `NGINX_BASE_PATH` is unset or empty, the script falls back to the original 
 
 ## CodeBuild Export Git Env
 
-The `aws/codebuild/export-git-env.sh` script resolves Git context variables that AWS CodeBuild does not expose natively (branch name, commit message, author, tag, etc.) and prints all environment variables as a JSON object to stdout.
+The `aws/codebuild/export-git-env.sh` script resolves Git context variables that AWS CodeBuild does not expose natively (branch name, commit message, author, tag, etc.) and prints an explicit allowlist of non-secret Git, CodeBuild, and release metadata variables as a JSON object to stdout (unrelated environment variables and secrets are excluded).
 
 ### Usage
 
