@@ -1,0 +1,303 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = path.resolve(__dirname, "..");
+
+const EXPORT_GIT_ENV_SCRIPT = path.join(ROOT_DIR, "aws/codebuild/export-git-env.sh");
+const DOCKER_BUILD_SCRIPT = path.join(ROOT_DIR, "docker/build.sh");
+const ECS_DEPLOY_SCRIPT = path.join(ROOT_DIR, "aws/ecs/deploy.sh");
+
+function writeExecutable(filePath, content) {
+    fs.writeFileSync(filePath, content, { mode: 0o755 });
+}
+
+test("export-git-env.sh exports only allowlisted metadata and excludes secrets", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-export-env-"));
+    const stubBin = path.join(tmpDir, "bin");
+    const repoDir = path.join(tmpDir, "repo");
+    fs.mkdirSync(stubBin);
+    fs.mkdirSync(repoDir);
+
+    try {
+        writeExecutable(
+            path.join(stubBin, "aws"),
+            "#!/bin/sh\necho 123456789012\n"
+        );
+
+        const gitEnv = {
+            ...process.env,
+            GIT_AUTHOR_NAME: "Example Author",
+            GIT_AUTHOR_EMAIL: "author@example.com",
+            GIT_COMMITTER_NAME: "Example Author",
+            GIT_COMMITTER_EMAIL: "author@example.com",
+        };
+        assert.equal(spawnSync("git", ["init", "-b", "main"], { cwd: repoDir, env: gitEnv }).status, 0);
+        fs.writeFileSync(path.join(repoDir, "README.md"), "hello\n");
+        assert.equal(spawnSync("git", ["add", "README.md"], { cwd: repoDir, env: gitEnv }).status, 0);
+        assert.equal(spawnSync("git", ["commit", "-m", "feat: example commit"], { cwd: repoDir, env: gitEnv }).status, 0);
+
+        const secrets = {
+            BOT_API_KEY: "123456789:SUPER_SECRET_BOT_TOKEN",
+            GITHUB_AUTH_TOKEN: "ghp_SUPER_SECRET_GITHUB_TOKEN",
+            AWS_SECRET_ACCESS_KEY: "SUPER_SECRET_AWS_KEY",
+            AWS_SESSION_TOKEN: "SUPER_SECRET_AWS_SESSION",
+            DOCKER_PASSWORD: "SUPER_SECRET_DOCKER_PASS",
+            NPM_TOKEN: "npm_SUPER_SECRET_TOKEN",
+            COMPOSER_AUTH: "{\"http-basic\":{\"example.com\":{\"password\":\"SUPER_SECRET_COMPOSER\"}}}",
+            CODEBUILD_SOURCE_REPO_URL: "https://x-access-token:SUPER_SECRET_REPO_TOKEN@github.com/example/repo.git",
+        };
+
+        const result = spawnSync(
+            "bash",
+            [EXPORT_GIT_ENV_SCRIPT],
+            {
+                cwd: repoDir,
+                encoding: "utf8",
+                env: {
+                    PATH: `${stubBin}:${process.env.PATH}`,
+                    AWS_DEFAULT_REGION: "eu-central-1",
+                    CODEBUILD_BUILD_ID: "example-project:abcd-1234",
+                    CODEBUILD_LOG_PATH: "abcd-1234",
+                    CODEBUILD_BUILD_NUMBER: "42",
+                    CODEBUILD_BUILD_SUCCEEDING: "1",
+                    CODEBUILD_RESOLVED_SOURCE_VERSION: "deadbeef1234",
+                    CODEBUILD_INITIATOR: "codepipeline/example-pipeline",
+                    CODEBUILD_SRC_DIR: "/codebuild/output/src/src",
+                    CODEBUILD_START_TIME: "1700000000000",
+                    CODEBUILD_WEBHOOK_TRIGGER: "pr/12",
+                    CODEBUILD_WEBHOOK_HEAD_REF: "refs/heads/feature",
+                    RELEASE_TYPE: "backend",
+                    RELEASE_ENVIRONMENT: "production",
+                    ...secrets,
+                },
+            }
+        );
+
+        assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+        const parsed = JSON.parse(result.stdout);
+
+        assert.equal(parsed.CI, "true");
+        assert.equal(parsed.CODEBUILD, "true");
+        assert.equal(parsed.CODEBUILD_ACCOUNT_ID, "123456789012");
+        assert.equal(parsed.CODEBUILD_GIT_BRANCH, "main");
+        assert.equal(parsed.CODEBUILD_GIT_AUTHOR, "Example Author");
+        assert.equal(parsed.CODEBUILD_GIT_AUTHOR_EMAIL, "author@example.com");
+        assert.equal(parsed.CODEBUILD_GIT_MESSAGE, "feat: example commit");
+        assert.equal(parsed.CODEBUILD_PROJECT, "example-project");
+        assert.equal(parsed.CODEBUILD_BUILD_NUMBER, "42");
+        assert.equal(parsed.CODEBUILD_BUILD_SUCCEEDING, "1");
+        assert.equal(parsed.CODEBUILD_RESOLVED_SOURCE_VERSION, "deadbeef1234");
+        assert.equal(parsed.CODEBUILD_INITIATOR, "codepipeline/example-pipeline");
+        assert.equal(parsed.CODEBUILD_SRC_DIR, "/codebuild/output/src/src");
+        assert.equal(parsed.CODEBUILD_START_TIME, "1700000000000");
+        assert.equal(parsed.CODEBUILD_WEBHOOK_TRIGGER, "pr/12");
+        assert.equal(parsed.CODEBUILD_WEBHOOK_HEAD_REF, "refs/heads/feature");
+        assert.equal(parsed.RELEASE_TYPE, "backend");
+        assert.equal(parsed.RELEASE_ENVIRONMENT, "production");
+
+        for (const [key, value] of Object.entries(secrets)) {
+            assert.equal(Object.prototype.hasOwnProperty.call(parsed, key), false, `Secret key ${key} leaked into JSON`);
+            assert.ok(!result.stdout.includes(value), `Secret value for ${key} leaked into stdout`);
+            assert.ok(!result.stderr.includes(value), `Secret value for ${key} leaked into stderr`);
+        }
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("docker/build.sh exports computed vars and forwards DOCKER_BUILD_ARGS by name without exposing secret values", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-docker-build-"));
+    const stubBin = path.join(tmpDir, "bin");
+    const workDir = path.join(tmpDir, "app");
+    const dockerLog = path.join(tmpDir, "docker-calls.log");
+    const envCheckFile = path.join(tmpDir, "docker-env-check.txt");
+    fs.mkdirSync(stubBin);
+    fs.mkdirSync(workDir);
+
+    try {
+        fs.writeFileSync(path.join(workDir, "package.json"), JSON.stringify({ name: "example-app", version: "1.2.3" }));
+        fs.writeFileSync(path.join(workDir, "Dockerfile"), "FROM scratch\n");
+
+        writeExecutable(
+            path.join(stubBin, "docker"),
+            `#!/bin/sh
+printf '%s\\n' "$*" >> "${dockerLog}"
+if [ "$1" = "build" ]; then
+  printf '%s|%s' "$SECRET_BUILD_TOKEN" "$IMAGE_TAG" > "${envCheckFile}"
+fi
+`
+        );
+
+        const secretValue = "SUPER_SECRET_DOCKER_BUILD_ARG_VALUE";
+        const result = spawnSync(
+            "bash",
+            [DOCKER_BUILD_SCRIPT],
+            {
+                cwd: workDir,
+                encoding: "utf8",
+                env: {
+                    PATH: `${stubBin}:${process.env.PATH}`,
+                    DOCKER_BUILD_ARGS: "SECRET_BUILD_TOKEN IMAGE_TAG PUBLIC_FLAG",
+                    SECRET_BUILD_TOKEN: secretValue,
+                    PUBLIC_FLAG: "enabled",
+                },
+            }
+        );
+
+        assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+        assert.ok(!result.stdout.includes(secretValue), `Secret leaked to stdout: ${result.stdout}`);
+        assert.ok(!result.stderr.includes(secretValue), `Secret leaked to stderr: ${result.stderr}`);
+
+        const dockerCalls = fs.readFileSync(dockerLog, "utf8");
+        assert.ok(!dockerCalls.includes(secretValue), `Secret leaked into docker argv: ${dockerCalls}`);
+        assert.match(dockerCalls, /--build-arg SECRET_BUILD_TOKEN --build-arg IMAGE_TAG --build-arg PUBLIC_FLAG/);
+        assert.equal(fs.readFileSync(envCheckFile, "utf8"), `${secretValue}|1.2.3`);
+
+        const imageDefs = JSON.parse(fs.readFileSync(path.join(workDir, "imagedefinitions.json"), "utf8"));
+        assert.deepEqual(imageDefs, [{ name: "app", imageUri: "docker.io/exampleapp:1.2.3" }]);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("aws/ecs/deploy.sh updates ECS service without tracing task definition secrets to stdout or stderr", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-deploy-"));
+    const stubBin = path.join(tmpDir, "bin");
+    const workDir = path.join(tmpDir, "deploy");
+    const updateArgsFile = path.join(tmpDir, "update-args.txt");
+    fs.mkdirSync(stubBin);
+    fs.mkdirSync(workDir);
+
+    const secretEnvValue = "SUPER_SECRET_ECS_DB_PASSWORD";
+
+    try {
+        fs.writeFileSync(
+            path.join(workDir, "imagedefinitions.json"),
+            JSON.stringify([{ name: "app", imageUri: "123456789012.dkr.ecr.eu-central-1.amazonaws.com/example:99" }])
+        );
+
+        writeExecutable(
+            path.join(stubBin, "aws"),
+            `#!/bin/sh
+if [ "$1" = "ecs" ] && [ "$2" = "describe-task-definition" ]; then
+  cat <<'EOF'
+{
+  "taskDefinition": {
+    "taskDefinitionArn": "arn:aws:ecs:eu-central-1:123456789012:task-definition/example:1",
+    "family": "example",
+    "revision": 1,
+    "status": "ACTIVE",
+    "requiresAttributes": [],
+    "compatibilities": ["FARGATE"],
+    "registeredAt": "2026-01-01T00:00:00Z",
+    "registeredBy": "arn:aws:iam::123456789012:root",
+    "containerDefinitions": [
+      {
+        "name": "app",
+        "image": "123456789012.dkr.ecr.eu-central-1.amazonaws.com/example:98",
+        "environment": [
+          { "name": "DB_PASSWORD", "value": "${secretEnvValue}" }
+        ]
+      }
+    ]
+  }
+}
+EOF
+elif [ "$1" = "ecs" ] && [ "$2" = "register-task-definition" ]; then
+  echo '{"taskDefinition":{"revision":2}}'
+elif [ "$1" = "ecs" ] && [ "$2" = "update-service" ]; then
+  printf '%s' "$*" > "${updateArgsFile}"
+  echo '{"service":{"serviceName":"example-svc"}}'
+fi
+`
+        );
+
+        const result = spawnSync(
+            "bash",
+            [ECS_DEPLOY_SCRIPT],
+            {
+                cwd: workDir,
+                encoding: "utf8",
+                env: {
+                    PATH: `${stubBin}:${process.env.PATH}`,
+                    AWS_DEFAULT_REGION: "eu-central-1",
+                    ECS_TASK_FAMILY: "example",
+                    ECS_CLUSTER: "example-cluster",
+                    ECS_SERVICE_NAME: "example-svc",
+                },
+            }
+        );
+
+        assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+        assert.ok(!result.stdout.includes(secretEnvValue), `Secret leaked to stdout: ${result.stdout}`);
+        assert.ok(!result.stderr.includes(secretEnvValue), `Secret leaked to stderr: ${result.stderr}`);
+
+        const updateArgs = fs.readFileSync(updateArgsFile, "utf8");
+        assert.match(updateArgs, /--task-definition example:2/);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("aws/ecs/deploy.sh exits with a clear error when imagedefinitions.json is missing", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-missing-"));
+    try {
+        const result = spawnSync("bash", [ECS_DEPLOY_SCRIPT], {
+            cwd: tmpDir,
+            encoding: "utf8",
+            env: {
+                PATH: process.env.PATH,
+                AWS_DEFAULT_REGION: "eu-central-1",
+                ECS_TASK_FAMILY: "example",
+                ECS_CLUSTER: "example-cluster",
+                ECS_SERVICE_NAME: "example-svc",
+            },
+        });
+
+        assert.equal(result.status, 1);
+        assert.match(result.stderr, /imagedefinitions\.json missing or has no imageUri/);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test("aws/ecs/deploy.sh stops directly when aws ecs describe-task-definition fails", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-fail-"));
+    const stubBin = path.join(tmpDir, "bin");
+    fs.mkdirSync(stubBin);
+
+    try {
+        fs.writeFileSync(
+            path.join(tmpDir, "imagedefinitions.json"),
+            JSON.stringify([{ name: "app", imageUri: "123456789012.dkr.ecr.eu-central-1.amazonaws.com/example:99" }])
+        );
+        writeExecutable(
+            path.join(stubBin, "aws"),
+            "#!/bin/sh\necho 'An error occurred (ClientException) when calling DescribeTaskDefinition' >&2\nexit 254\n"
+        );
+
+        const result = spawnSync("bash", [ECS_DEPLOY_SCRIPT], {
+            cwd: tmpDir,
+            encoding: "utf8",
+            env: {
+                PATH: `${stubBin}:${process.env.PATH}`,
+                AWS_DEFAULT_REGION: "eu-central-1",
+                ECS_TASK_FAMILY: "example",
+                ECS_CLUSTER: "example-cluster",
+                ECS_SERVICE_NAME: "example-svc",
+            },
+        });
+
+        assert.equal(result.status, 254);
+        assert.match(result.stderr, /DescribeTaskDefinition/);
+        assert.ok(!result.stderr.includes("parse error"), `Unexpected jq parse error: ${result.stderr}`);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});

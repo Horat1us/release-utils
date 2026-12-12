@@ -1,5 +1,21 @@
 # Changelog
 
+## [5.0.0] - 2026-12-12
+
+### Breaking Changes
+- `codebuild-export-git-env` (`aws/codebuild/export-git-env.sh`): no longer dumps all of `process.env` to stdout. Output is now restricted to a strict fixed allowlist of non-secret Git, AWS CodeBuild, and release metadata variables:
+  - Derived: `CI`, `CODEBUILD`, `CODEBUILD_ACCOUNT_ID`, `CODEBUILD_GIT_AUTHOR`, `CODEBUILD_GIT_AUTHOR_EMAIL`, `CODEBUILD_GIT_BRANCH`, `CODEBUILD_GIT_COMMIT`, `CODEBUILD_GIT_MESSAGE`, `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_GIT_TAG`, `CODEBUILD_PROJECT`, `CODEBUILD_PULL_REQUEST`, `CODEBUILD_BUILD_URL`
+  - Passed through when present: `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME`, `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER`, `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`
+  - Builds that previously relied on arbitrary custom environment variables being copied into `env.json` must pass them explicitly via other means.
+
+### Security
+- `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
+- `docker-build` (`docker/build.sh`): remove bash xtrace (`-x`) and export/pass `DOCKER_BUILD_ARGS` by name (`--build-arg "$ARG"`) so build-arg values are not exposed in command-line arguments or build logs.
+- `aws-ecs-deploy` (`aws/ecs/deploy.sh`): remove bash xtrace (`-x`) so ECS task definition JSON (including plaintext container environment variables) is not dumped into build logs.
+
+### Fixed
+- `aws-ecs-deploy` (`aws/ecs/deploy.sh`): validate `imagedefinitions.json` before calling AWS ECS and let `set -e` fail directly on `aws ecs describe-task-definition` / `register-task-definition` errors.
+
 ## [4.12.0] - 2026-04-16
 
 ### Added
