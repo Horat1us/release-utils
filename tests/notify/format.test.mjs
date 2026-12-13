@@ -81,6 +81,15 @@ test("buildPayload shows the author and the project as plain text when they cann
     assert.equal(lines({ project: "2024" })[0], "✅ #success · <b>2024</b>");
 });
 
+test("buildPayload shows the actor after the author, unless it is the author", () => {
+    const commitLine = (actor, author = "Jane Doe") => lines({ ...COMMIT, author }, { actor })[2].split(" · ").slice(1).join(" · ");
+    assert.equal(commitLine("jdoe"), "👤 #jane_doe · ▶️ #jdoe");
+    assert.equal(commitLine("<bot>", "42"), "👤 42 · ▶️ #bot");
+    assert.equal(commitLine("42", null), "▶️ 42");
+    assert.equal(commitLine("jane-doe"), "👤 #jane_doe");
+    assert.equal(commitLine(undefined), "👤 #jane_doe");
+});
+
 test("buildPayload prefers the configured project and adds custom tags without duplicates", () => {
     const [header, facets] = lines({ project: "from-context" }, {
         project: "org-site-release", releaseType: "web", environment: "production",

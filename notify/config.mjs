@@ -70,6 +70,9 @@ export const parseArguments = (argv = process.argv) => {
         if (arg.startsWith('--url=')) {
             parsed.url = arg.slice('--url='.length);
         }
+        if (arg.startsWith('--actor=')) {
+            parsed.actor = arg.slice('--actor='.length);
+        }
         if (arg.startsWith('--url-style=')) {
             parsed.urlStyle = arg.split('=')[1];
         }
@@ -166,5 +169,6 @@ export const resolveReleaseConfig = (args, env, variables = {}) => {
     const releaseUrl = resolveReleaseUrl(args, env, variables);
     const tags = variables.RELEASE_TAGS || args.tags || env.RELEASE_TAGS || "";
     const project = variables.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT;
-    return { releaseType, environment, releaseUrl, tags, project };
+    const actor = variables.RELEASE_ACTOR || args.actor || env.RELEASE_ACTOR;
+    return { releaseType, environment, releaseUrl, tags, project, actor };
 };

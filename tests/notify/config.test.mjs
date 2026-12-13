@@ -34,10 +34,10 @@ test("collectSecrets lists the bot key and the GitHub token in every form they c
 test("parseArguments reads every flag, and rejects --dry-run with a value", () => {
     assert.deepEqual(parse(
         "--release-type=web", "--environment=staging", "--tags=a,b", "--project=site",
-        "--url=https://example.com/?a=1&b=2", "--url-style=button", "--dry-run"
+        "--url=https://example.com/?a=1&b=2", "--url-style=button", "--actor=j=doe", "--dry-run"
     ), {
         releaseType: "web", environment: "staging", tags: "a,b", project: "site",
-        url: "https://example.com/?a=1&b=2", urlStyle: "button", dryRun: true,
+        url: "https://example.com/?a=1&b=2", urlStyle: "button", actor: "j=doe", dryRun: true,
     });
     assert.deepEqual(parse(), {});
     for (const [args, silent] of [[["--silent"], "always"], [["--silent=never"], "never"]]) {
@@ -106,18 +106,21 @@ test("resolveReleaseConfig validates the release type and environment, and takes
     assert.throws(() => resolve({ environment: "moon" }, {}), /Invalid environment "moon"/);
 });
 
-test("resolveReleaseConfig takes the project and tags from variables, then the flag, then the environment", () => {
+test("resolveReleaseConfig takes the project, tags and actor from variables, then the flag, then the environment", () => {
     const resolve = (args, env, variables) => withWarnings(() => resolveReleaseConfig({ releaseType: "web", ...args }, env, variables)).result;
+    const cli = { project: "cli", tags: "cli", actor: "cli" };
+    const fromEnv = { RELEASE_PROJECT: "env", RELEASE_TAGS: "env", RELEASE_ACTOR: "env" };
     const cases = [
-        [{ project: "cli", tags: "cli" }, { RELEASE_PROJECT: "env", RELEASE_TAGS: "env" }, { RELEASE_PROJECT: "json", RELEASE_TAGS: "json" }, "json", "json"],
-        [{ project: "cli", tags: "cli" }, { RELEASE_PROJECT: "env", RELEASE_TAGS: "env" }, undefined, "cli", "cli"],
-        [{}, { RELEASE_PROJECT: "env", RELEASE_TAGS: "env" }, undefined, "env", "env"],
-        [{}, {}, undefined, undefined, ""],
+        [cli, fromEnv, { RELEASE_PROJECT: "json", RELEASE_TAGS: "json", RELEASE_ACTOR: "json" }, "json", "json", "json"],
+        [cli, fromEnv, undefined, "cli", "cli", "cli"],
+        [{}, fromEnv, undefined, "env", "env", "env"],
+        [{}, {}, undefined, undefined, "", undefined],
     ];
-    for (const [args, env, variables, project, tags] of cases) {
+    for (const [args, env, variables, project, tags, actor] of cases) {
         const config = resolve(args, env, variables);
         assert.equal(config.project, project);
         assert.equal(config.tags, tags);
+        assert.equal(config.actor, actor);
     }
 });
 
