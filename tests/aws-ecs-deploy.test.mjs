@@ -119,6 +119,7 @@ test("aws-ecs-deploy validates its input before calling aws", () => {
     const { ECS_CLUSTER, ...noCluster } = TARGET_ENV;
     const cases = [
         { env: noCluster, status: 1, stderr: /Missing required option: --cluster \(ECS_CLUSTER\)/ },
+        { args: ["--service", ""], status: 1, stderr: /--service needs a non-empty value/ },
         { args: ["--bogus"], status: 1, stderr: /Unknown option '--bogus'/ },
         { args: ["--help"], status: 0, stdout: /^Usage: aws-ecs-deploy/ },
     ];

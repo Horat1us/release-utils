@@ -26,7 +26,7 @@ Each option accepts `--flag value` and `--flag=value`. A flag overrides its envi
 | `--image <uri>` | | No | Image for the first container definition. `./imagedefinitions.json` is not read |
 | `-h`, `--help` | | | Print usage and exit `0` |
 
-A missing required value, an unknown flag or a positional argument prints an error to `stderr` and exits `1` before any `aws` call.
+A missing required value, an unknown flag, a flag given an empty value (such as `--service ""`) or a positional argument prints an error to `stderr` and exits `1` before any `aws` call.
 
 ## Input
 

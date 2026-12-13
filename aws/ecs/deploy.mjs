@@ -34,6 +34,11 @@ function parseOptions(args, env) {
             help: { type: "boolean", short: "h" },
         },
     });
+    // An explicit flag always wins: an empty one is an error, never a fallback to env or imagedefinitions.json.
+    const empty = Object.keys(values).find((name) => values[name] === "");
+    if (empty) {
+        throw new Error(`--${empty} needs a non-empty value`);
+    }
     return {
         help: values.help,
         cluster: values.cluster || env.ECS_CLUSTER,
