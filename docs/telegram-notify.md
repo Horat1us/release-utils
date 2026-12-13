@@ -90,7 +90,7 @@ Without a URL, neither is added. A URL that is not `http://` or `https://`, or a
 
 ## Dry run
 
-`--dry-run` (a flag only, with no value and no variable) reads and validates everything as usual and builds the same `sendMessage` payload, then prints it to stdout as pretty JSON, with secrets redacted, instead of sending it, and exits `0`. An invalid configuration still exits non-zero. `TELEGRAM_BOT_API_KEY` is not required; without `TELEGRAM_CHAT_ID`, the payload has no `chat_id`. In AWS CodeBuild mode the optional GitHub commit lookup still runs, so the payload matches a real run; leave `GITHUB_AUTH_TOKEN` unset to skip it.
+`--dry-run` (a flag only, with no value and no variable) reads and validates everything as usual and builds the same `sendMessage` payload, then prints it to stdout as pretty JSON, with secrets redacted, instead of sending it, and exits `0`. An invalid configuration still exits non-zero, and so does a value on the flag (`--dry-run=true`). `TELEGRAM_BOT_API_KEY` is not required; without `TELEGRAM_CHAT_ID`, the payload has no `chat_id`. In AWS CodeBuild mode the optional GitHub commit lookup still runs, so the payload matches a real run; leave `GITHUB_AUTH_TOKEN` unset to skip it.
 
 ## Environment Variables
 

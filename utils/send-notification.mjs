@@ -238,6 +238,8 @@ const parseArguments = (argv = process.argv) => {
         }
         if (arg === '--dry-run') {
             parsed.dryRun = true;
+        } else if (arg.startsWith('--dry-run=')) {
+            throw new Error('Error: --dry-run does not take a value');
         }
     }
     
