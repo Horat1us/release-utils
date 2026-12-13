@@ -14,6 +14,7 @@
   - New flags `--cluster`, `--task-family`, `--service`, `--region` (over the env variables; the region falls back to `AWS_REGION` and is omitted when unset) and `--image <uri>` (first container, no `imagedefinitions.json`). Unknown flags, empty flag values and missing values exit `1` before any `aws` call.
   - The `imagedefinitions.json` entry now updates the container with the same name, and the first container only when no name matches (4.x always updated the first).
   - The task definition reaches `register-task-definition` through a `0600` temp file (`--cli-input-json file://`) instead of the command line, and `deregisteredAt` / `deleteRequestedAt` are stripped too.
+- `telegram-notify-deploy`: successful deploys to `dev`, `test` and `staging` are now sent silently (Telegram `disable_notification`, no sound). Production, deploys without an environment and every failure stay loud. Use `--silent=never` or `TELEGRAM_SILENT=never` to keep every message loud.
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -23,6 +24,7 @@
 - `docker-build` and `docker-build-nginx`: when `DOCKER_LOGIN` and `DOCKER_PASSWORD` are both set, log in to Docker Hub with `--password-stdin` before the build.
 - `telegram-notify-deploy`: `--tags=<tag,...>` / `RELEASE_TAGS` add custom hashtags (comma- or space-separated, deduplicated), and `--project=<name>` / `RELEASE_PROJECT` replace the CI project name. Both read `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_TAGS` and `RELEASE_PROJECT` through to `env.json`.
 - `telegram-notify-deploy`: the branch on line 3, the git tag as the version when there is no `META_VERSION`, the build duration on the CodeBuild link, a `GitHub Actions #<run number>` link to the workflow run, and a `Diff` compare link when the previous commit is known (`CODEBUILD_WEBHOOK_PREV_COMMIT`, or `GITHUB_EVENT_BEFORE` set by the workflow to `${{ github.event.before }}`). The trailing period after the CodeBuild link is gone.
+- `telegram-notify-deploy`: `--silent[=<mode>]` / `TELEGRAM_SILENT` choose which messages are silent: `non-prod` (default), `never` (`false`, `0`), `on-success`, `always` (`true`, `1`, bare `--silent`). The flag wins over the variable; `env.json` is not read. An invalid mode exits non-zero.
 
 ### Security
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
