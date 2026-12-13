@@ -19,6 +19,7 @@
 - Node.js 22 or later is required: `package.json` declares `"engines": { "node": ">=22" }`, and CI tests Node.js 22, 24 and 26. Node.js 18 and 20 are end-of-life. `npm` only warns (`EBADENGINE`) on an older Node.js unless `engine-strict` is set.
 - `docker-start-nginx` and `docker-stop-nginx` are removed (see Removed).
 - `docker-build-nginx`: a `FALLBACK_FILE` or `NGINX_BASE_PATH` with characters other than `A-Z a-z 0-9 . _ / -` exits `1` (see Security).
+- `telegram-notify-deploy` no longer reads `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` by default; set `NODE_USE_ENV_PROXY=1` (Node.js 22.21.0+ or 24.0.0+) to use them (see Removed).
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
