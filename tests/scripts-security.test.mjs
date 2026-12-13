@@ -11,7 +11,7 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 
 const EXPORT_GIT_ENV_SCRIPT = path.join(ROOT_DIR, "aws/codebuild/export-git-env.sh");
 const DOCKER_BUILD_SCRIPT = path.join(ROOT_DIR, "docker/build.sh");
-const ECS_DEPLOY_SCRIPT = path.join(ROOT_DIR, "aws/ecs/deploy.sh");
+const ECS_DEPLOY_SCRIPT = path.join(ROOT_DIR, "aws/ecs/deploy.mjs");
 const DOCKER_BUILD_NGINX_SCRIPT = path.join(ROOT_DIR, "docker/nginx/build.sh");
 
 function writeExecutable(filePath, content) {
@@ -217,7 +217,7 @@ if [ "$1" = "login" ]; then cat > "${loginStdin}"; fi
     }
 });
 
-test("aws/ecs/deploy.sh updates ECS service without tracing task definition secrets to stdout or stderr", () => {
+test("aws/ecs/deploy.mjs updates ECS service without tracing task definition secrets to stdout or stderr", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-deploy-"));
     const stubBin = path.join(tmpDir, "bin");
     const workDir = path.join(tmpDir, "deploy");
@@ -270,8 +270,8 @@ fi
         );
 
         const result = spawnSync(
-            "bash",
-            [ECS_DEPLOY_SCRIPT],
+            ECS_DEPLOY_SCRIPT,
+            [],
             {
                 cwd: workDir,
                 encoding: "utf8",
@@ -296,10 +296,10 @@ fi
     }
 });
 
-test("aws/ecs/deploy.sh exits with a clear error when imagedefinitions.json is missing", () => {
+test("aws/ecs/deploy.mjs exits with a clear error when imagedefinitions.json is missing", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-missing-"));
     try {
-        const result = spawnSync("bash", [ECS_DEPLOY_SCRIPT], {
+        const result = spawnSync(ECS_DEPLOY_SCRIPT, [], {
             cwd: tmpDir,
             encoding: "utf8",
             env: {
@@ -318,7 +318,7 @@ test("aws/ecs/deploy.sh exits with a clear error when imagedefinitions.json is m
     }
 });
 
-test("aws/ecs/deploy.sh stops directly when aws ecs describe-task-definition fails", () => {
+test("aws/ecs/deploy.mjs stops directly when aws ecs describe-task-definition fails", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-fail-"));
     const stubBin = path.join(tmpDir, "bin");
     fs.mkdirSync(stubBin);
@@ -333,7 +333,7 @@ test("aws/ecs/deploy.sh stops directly when aws ecs describe-task-definition fai
             "#!/bin/sh\necho 'An error occurred (ClientException) when calling DescribeTaskDefinition' >&2\nexit 254\n"
         );
 
-        const result = spawnSync("bash", [ECS_DEPLOY_SCRIPT], {
+        const result = spawnSync(ECS_DEPLOY_SCRIPT, [], {
             cwd: tmpDir,
             encoding: "utf8",
             env: {
@@ -347,7 +347,7 @@ test("aws/ecs/deploy.sh stops directly when aws ecs describe-task-definition fai
 
         assert.equal(result.status, 254);
         assert.match(result.stderr, /DescribeTaskDefinition/);
-        assert.ok(!result.stderr.includes("parse error"), `Unexpected jq parse error: ${result.stderr}`);
+        assert.ok(!result.stderr.includes("invalid JSON"), `Unexpected parse error: ${result.stderr}`);
     } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }

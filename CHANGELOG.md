@@ -10,6 +10,10 @@
 - `telegram-notify-deploy`: new compact message layout with Telegram hashtags. Line 1 is the status (`✅ #success` / `🛑 #failed`), the project as a bold hashtag and the `META_VERSION`; line 2 the release type, environment and custom tags (`🌐 #web · 🚀 #production`); line 3 the short commit hash linked to the commit and `👤 #author`; then the commit subject, with the rest of the message in an expandable quote only when there is one. The `Project …`, `[Label]`, `Environment:`, `Version:` and `Commit. Author:` texts are gone, so anything that parses these messages must be updated. Names become hashtags by lowercasing and joining words with `_` (`example-org/personal-area` → `#example_org_personal_area`); a project or author that would be empty or all digits is shown as plain text.
 - `telegram-notify-deploy`: exits `0` with a warning when the notification fails only because of transient network/server errors after retries, so a finished deploy no longer fails the build. Configuration errors (Telegram HTTP 4xx, `ok: false`, bad arguments, missing `env.json`) still exit non-zero. A failed GitHub commit lookup, including HTTP 4xx, is only a warning.
 - `release`: the script is now `release.mjs` (was `release.js`). Breaking for anyone who runs the file by path; the `release` bin name is unchanged.
+- `aws-ecs-deploy` is rewritten in Node.js as `aws/ecs/deploy.mjs`; `aws/ecs/deploy.sh` is gone, so callers that run the script by path must switch to the `aws-ecs-deploy` bin or the new path. With no flags it still deploys `./imagedefinitions.json` with `ECS_CLUSTER`, `ECS_TASK_FAMILY`, `ECS_SERVICE_NAME` and `AWS_DEFAULT_REGION`, with these differences:
+  - New flags `--cluster`, `--task-family`, `--service`, `--region` (over the env variables; the region falls back to `AWS_REGION` and is omitted when unset) and `--image <uri>` (first container, no `imagedefinitions.json`). Unknown flags, empty flag values and missing values exit `1` before any `aws` call.
+  - The `imagedefinitions.json` entry now updates the container with the same name, and the first container only when no name matches (4.x always updated the first).
+  - The task definition reaches `register-task-definition` through a `0600` temp file (`--cli-input-json file://`) instead of the command line, and `deregisteredAt` / `deleteRequestedAt` are stripped too.
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -22,7 +26,7 @@
 ### Security
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
 - `docker-build` (`docker/build.sh`): remove bash xtrace (`-x`) and export/pass `DOCKER_BUILD_ARGS` by name (`--build-arg "$ARG"`) so build-arg values are not exposed in command-line arguments or build logs.
-- `aws-ecs-deploy` (`aws/ecs/deploy.sh`): remove bash xtrace (`-x`) so ECS task definition JSON (including plaintext container environment variables) is not dumped into build logs.
+- `aws-ecs-deploy` (`aws/ecs/deploy.mjs`): never prints the task definition JSON or container `environment` values, and passes the task definition through a `0600` temp file instead of the command line.
 - `docker-build-nginx` (`docker/nginx/build.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
 - `docker-build-nginx` (`docker/nginx/build.sh`): remove bash xtrace (`-x`) and quote expansions; `FALLBACK_FILE` and `NGINX_BASE_PATH` may contain only `A-Z a-z 0-9 . _ / -`, so they cannot inject into the generated Dockerfile's `sed` / `printf`.
 - `docker-build` and `docker-build-nginx`: the `DOCKER_PASSWORD` login passes the password through stdin only, never in command-line arguments or logs.
@@ -50,12 +54,13 @@
   docker run -d -p 6543:80 --name <name> <name>:<tag>   # was docker-start-nginx
   docker rm -f <name>                                   # was docker-stop-nginx
   ```
+- `jq` and `bash` are no longer needed by `aws-ecs-deploy`.
 
 ### Fixed
 - `release` runs again on Node.js 18 and later: a plain `#!/usr/bin/env node` shebang and `.mjs` extensions on relative imports (it failed with `ERR_MODULE_NOT_FOUND`).
 - `release` (`utils/git.mjs`): git runs through `execFileSync` without a shell, so a commit message with `'`, `$VAR` or `$(...)` is committed literally instead of breaking or being executed; a repository without tags gives the "No file or git tag to update!" error instead of a git failure.
 - `release`: `meta.json` / `package.json` keep a trailing newline, and exit codes are `1`, `2`, `3` instead of `-1`, `-2`, `-3` (`255`, `254`, `253`).
-- `aws-ecs-deploy` (`aws/ecs/deploy.sh`): validate `imagedefinitions.json` before calling AWS ECS and let `set -e` fail directly on `aws ecs describe-task-definition` / `register-task-definition` errors.
+- `aws-ecs-deploy` (`aws/ecs/deploy.mjs`): validates `imagedefinitions.json` before calling AWS and the AWS responses after; a failed `aws ecs` call stops the deploy with its exit code.
 
 ## [4.12.0] - 2026-04-16
 
