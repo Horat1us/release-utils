@@ -51,7 +51,7 @@ The `imagedefinitions.json` file is read when `--image-definitions` is given, or
 ]
 ```
 
-Each entry's `imageUri` goes to the container definition whose `name` equals the entry's `name`. A file with a single entry whose name matches no container updates the first container definition instead, so the `app` and `nginx` names written by `docker-build` and `docker-build-nginx` keep working. In a file with several entries, a name that matches no container is an error that lists the containers. If the file is missing, unreadable, empty, or an entry has no `imageUri`, prints `<path> missing or has no imageUri` to `stderr` and exits `1` before any `aws` call.
+Each entry's `imageUri` goes to the container definition whose `name` equals the entry's `name`. A file with a single entry whose name matches no container updates the first container definition instead, so the `app` and `nginx` names written by `docker-build` and `docker-build-nginx` work with any container name. In a file with several entries, a name that matches no container is an error that lists the containers. If the file is missing, unreadable, empty, or an entry has no `imageUri`, prints `<path> missing or has no imageUri` to `stderr` and exits `1` before any `aws` call.
 
 ## Behavior & Notes
 
