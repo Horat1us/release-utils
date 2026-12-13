@@ -1124,6 +1124,8 @@ test("sendNotification fills unset commit details from git in GitHub Actions, ex
             lines: [`<a href="https://github.example.com/org/repo/commit/${sha}">a1b2c3d</a> · 👤 #jane_doe`, "fix: from env"],
         },
         { env: { ...env, GITHUB_SHA: sha }, refs: [sha], fails: true, lines: [link] },
+        // Everything set in GitHub Actions: no lookup, explicit values (URL included) win. Then outside Actions.
+        { env: { ...GITHUB_ENV, ...env, GITHUB_SHA: sha }, refs: [], lines: [`<a href="https://github.com/org/repo/commit/123">a1b2c3d</a> · 👤 #author`, "test commit"] },
         { env: { ...GITHUB_ENV, GITHUB_SHA: sha }, refs: [], lines: [`<a href="https://github.com/org/repo/commit/123">a1b2c3d</a> · 👤 #author`, "test commit"] },
     ];
     for (const { env, refs, fails, lines } of cases) {
@@ -1143,7 +1145,7 @@ test("sendNotification fills unset commit details from git in GitHub Actions, ex
 test("sendNotification reads the commit from a real git checkout in GitHub Actions", async () => {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-git-"));
     const git = (...args) => execFileSync("git", ["-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", ...args], {
-        cwd: repo, encoding: "utf8", stdio: "pipe",
+        cwd: repo, encoding: "utf8", stdio: "pipe", env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" },
     }).trim();
     try {
         git("init", "-q");

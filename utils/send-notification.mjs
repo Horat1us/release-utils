@@ -301,7 +301,9 @@ const withGitHubCommit = (env, cwd, readCommit) => {
     if (!(env.GITHUB_SHA && env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR)) {
         try {
             commit = readCommit(env.GITHUB_SHA || "HEAD", cwd) || {};
-        } catch {}
+        } catch {
+            console.warn("Warning: could not read the git commit (is the repository checked out?); sending without commit details");
+        }
     }
     const sha = env.GITHUB_SHA || commit.sha;
     const url = sha && env.GITHUB_REPOSITORY

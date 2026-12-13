@@ -139,7 +139,7 @@ When `GITHUB_ACTIONS` is `true`, the script fills each commit value that is unse
 - `GIT_COMMIT_MESSAGE` (the whole message, multiline body included), `GIT_COMMIT_AUTHOR` (the author name) and `GITHUB_SHA`: from one `git log -1` of `GITHUB_SHA`, or of `HEAD` when it is unset, run in the current directory. The job needs a checkout that contains this commit; `actions/checkout` with its default `fetch-depth: 1` fetches the commit at `GITHUB_SHA`.
 - `GIT_COMMIT_URL`: `<GITHUB_SERVER_URL>/<GITHUB_REPOSITORY>/commit/<sha>` (`GITHUB_SERVER_URL` defaults to `https://github.com`), when both the repository and the SHA are known.
 
-A value set in the environment always wins over git, so any of them can be overridden. `git` runs without a shell, and the SHA is passed after `--end-of-options` (git 2.24 or later), so it is never read as an option. If `git` is missing, the directory is not a repository or the commit is not there, the missing values stay unset and the message is sent without them.
+A value set in the environment always wins over git, so any of them can be overridden. `git` runs without a shell, and the SHA is passed after `--end-of-options` (git 2.24 or later), so it is never read as an option. If `git` is missing, the directory is not a repository or the commit is not there, the script prints a warning to stderr (not git's own output), the missing values stay unset and the message is sent without them.
 
 ### AWS CodeBuild Mode — Optional GitHub Lookup
 
