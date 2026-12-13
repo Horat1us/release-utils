@@ -994,3 +994,55 @@ test("sendNotification rejects an invalid silent mode as a non-transient error",
         (error) => /Invalid silent mode "sometimes"/.test(error.message) && error.transient !== true
     );
 });
+
+test("sendNotification adds an Open link to the CI line, from env.json, then --url, then RELEASE_URL", async () => {
+    const open = `<a href="https://example.com/?a=1&amp;b=2">Open</a>`;
+    const cases = [
+        { env: { ...GITHUB_ENV, RELEASE_URL: "https://example.com/?a=1&b=2" }, line: open },
+        { env: { ...GITHUB_ENV, RELEASE_URL: "https://ignored.example.com", GITHUB_RUN_ID: "7" }, args: ["--url=https://example.com/?a=1&b=2", "--url-style=link"], line: `<a href="https://github.com/org/repo/actions/runs/7">GitHub Actions</a> · ${open}` },
+        { env: { RELEASE_URL: "https://ignored.example.com" }, args: ["--url=https://ignored.example.com"], files: { "env.json": { ...AWS_ENV_JSON, RELEASE_URL: "https://example.com/?a=1&b=2" } }, line: open },
+    ];
+    for (const { line, ...options } of cases) {
+        const payload = await sendAndCapturePayload(options);
+        assert.equal(payload.text.split("\n").at(-1), line);
+        assert.equal(payload.reply_markup, undefined);
+    }
+});
+
+test("sendNotification puts the release URL on an Open button instead of the text", async () => {
+    const cases = [
+        { env: { ...GITHUB_ENV, RELEASE_URL: "https://example.com/release", RELEASE_URL_STYLE: "button", RELEASE_ENVIRONMENT: "staging" } },
+        { env: { ...GITHUB_ENV, RELEASE_URL_STYLE: "link", RELEASE_ENVIRONMENT: "staging" }, args: ["--url=https://example.com/release", "--url-style=button"] },
+        { env: { RELEASE_URL_STYLE: "link" }, files: { "env.json": { ...AWS_ENV_JSON, RELEASE_ENVIRONMENT: "staging", RELEASE_URL: "https://example.com/release", RELEASE_URL_STYLE: "button" } } },
+    ];
+    for (const options of cases) {
+        const payload = await sendAndCapturePayload(options);
+        assert.deepEqual(payload.reply_markup, { inline_keyboard: [[{ text: "Open ↗", url: "https://example.com/release" }]] });
+        assert.ok(!payload.text.includes("example.com/release"));
+        assert.equal(payload.disable_notification, true);
+        assert.deepEqual(payload.link_preview_options, { is_disabled: true });
+    }
+});
+
+test("sendNotification adds no link and no button without a release URL", async () => {
+    for (const style of ["link", "button"]) {
+        const payload = await sendAndCapturePayload({ env: { ...GITHUB_ENV, RELEASE_URL_STYLE: style } });
+        assert.ok(!payload.text.includes(">Open<"));
+        assert.equal(payload.reply_markup, undefined);
+    }
+});
+
+test("sendNotification rejects an invalid release URL or style as a non-transient error", async () => {
+    const cases = [
+        [{ RELEASE_URL: "ftp://example.com/release" }, /Invalid release URL: use an http/],
+        [{ RELEASE_URL: "javascript:alert(1)" }, /Invalid release URL: use an http/],
+        [{ RELEASE_URL: "not a url" }, /Invalid release URL: use an http/],
+        [{ RELEASE_URL: "https://example.com", RELEASE_URL_STYLE: "banner" }, /Invalid release URL style "banner"/],
+    ];
+    for (const [env, message] of cases) {
+        await assert.rejects(
+            sendNotification({ env: { ...GITHUB_ENV, ...env }, argv: ["node", "telegram-notify-deploy"] }),
+            (error) => message.test(error.message) && error.transient !== true
+        );
+    }
+});
