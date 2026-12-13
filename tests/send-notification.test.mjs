@@ -780,7 +780,7 @@ test("sendNotification renders a single-line commit in GitHub mode", async () =>
     assert.equal(text, [
         "🛑 #failed · <b>#example_org_personal_area</b>",
         "🤖 #android · 🧪 #test",
-        `<a href="https://github.com/example-org/personal-area/commit/a1b2c3d4e5f6"><code>a1b2c3d</code></a> · 👤 #jane_doe`,
+        `<a href="https://github.com/example-org/personal-area/commit/a1b2c3d4e5f6">a1b2c3d</a> · 👤 #jane_doe`,
         "fix: handle &lt;empty&gt; callback",
     ].join("\n"));
 });
@@ -810,7 +810,7 @@ test("sendNotification renders a multi-line commit with a version in AWS mode", 
     assert.equal(text, [
         "✅ #success · <b>#org_site_release</b> <code>1.4.2</code>",
         "🌐 #web · 🚀 #production",
-        `<a href="https://github.com/example-org/site/commit/f00dbabe12345678"><code>f00dbab</code></a> · 👤 #jane_doe`,
+        `<a href="https://github.com/example-org/site/commit/f00dbabe12345678">f00dbab</a> · 👤 #jane_doe`,
         "fix(payments): guard callback",
         "<blockquote expandable>Empty body &amp; no signature.</blockquote>",
         `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>.`,

@@ -39,7 +39,7 @@ AWS CodeBuild #42.
 
 1. Status (`✅ #success` or `🛑 #failed`), the project as a bold hashtag, and `META_VERSION` in `<code>` when set.
 2. Release type, environment and custom tags, deduplicated. Omitted when empty.
-3. The short commit hash in `<code>`, linked to the commit, and `👤 #author`. The link appears only when both the hash and the commit URL are known. The hash is the first 7 characters of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub), else of the `/commit/<sha>` part of the commit URL.
+3. The short commit hash, linked to the commit (plain text: the Bot API does not allow `<code>` inside a link), and `👤 #author`. The link appears only when both the hash and the commit URL are known. The hash is the first 7 characters of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub), else of the `/commit/<sha>` part of the commit URL.
 4. The commit subject (its first non-empty line). The rest of the message goes into `<blockquote expandable>` only when there is any.
 5. The CodeBuild link (AWS CodeBuild mode).
 

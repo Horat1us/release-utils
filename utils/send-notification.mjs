@@ -451,7 +451,7 @@ export const sendNotification = async ({
 
         const commitLine = [];
         if (shortCommit && url) {
-            commitLine.push(`<a href="${escapeHtml(url)}"><code>${escapeHtml(shortCommit)}</code></a>`);
+            commitLine.push(`<a href="${escapeHtml(url)}">${escapeHtml(shortCommit)}</a>`);
         }
         if (author) {
             commitLine.push(`👤 ${toHashtag(author) || escapeHtml(author)}`);
