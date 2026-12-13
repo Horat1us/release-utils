@@ -185,20 +185,20 @@ export const withRetry = async (context, request, { attempts = 3, sleep = defaul
 };
 
 const RELEASE_TYPES = {
-    'android': { emoji: '🤖', label: 'Mobile Android' },
-    'ios': { emoji: '🍎', label: 'Mobile iOS' },
-    'web': { emoji: '🌐', label: 'Web' },
-    'backend': { emoji: '⚙️', label: 'Backend' },
-    'internal': { emoji: '🔧', label: 'Internal' },
-    'telegram': { emoji: '✈️', label: 'Telegram' },
-    'package': { emoji: '📦', label: 'Package' }
+    'android': { emoji: '🤖' },
+    'ios': { emoji: '🍎' },
+    'web': { emoji: '🌐' },
+    'backend': { emoji: '⚙️' },
+    'internal': { emoji: '🔧' },
+    'telegram': { emoji: '✈️' },
+    'package': { emoji: '📦' }
 };
 
 const ENVIRONMENTS = {
-    'dev': { emoji: '🛠️', label: 'Development' },
-    'test': { emoji: '🧪', label: 'Test' },
-    'staging': { emoji: '🔬', label: 'Staging' },
-    'production': { emoji: '🚀', label: 'Production' }
+    'dev': { emoji: '🛠️' },
+    'test': { emoji: '🧪' },
+    'staging': { emoji: '🔬' },
+    'production': { emoji: '🚀' }
 };
 
 const parseArguments = (argv = process.argv) => {
@@ -243,7 +243,7 @@ const getEnvironmentTag = (environment) => {
 
 // One hashtag per name: other characters (`-`, `/`, `.`, spaces) become `_`; null when empty or all digits.
 export const toHashtag = (value) => {
-    const tag = String(value || "").replace(/^#+/, "").toLowerCase()
+    const tag = String(value || "").normalize("NFC").replace(/^#+/, "").toLowerCase()
         .replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
     return tag && !/^\d+$/.test(tag) ? `#${tag}` : null;
 };

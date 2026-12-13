@@ -753,6 +753,7 @@ test("toHashtag turns a name into one hashtag, or null when it cannot be one", (
         ["#Hotfix", "#hotfix"],
         ["  Jane   Doe ", "#jane_doe"],
         ["Олена Петренко", "#олена_петренко"],
+        ["Йосип".normalize("NFD"), "#йосип"],
         ["--a__b..", "#a_b"],
         ["1.4.2", "#1_4_2"],
         ["2024", null],
