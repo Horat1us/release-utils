@@ -10,7 +10,7 @@ set -ex;
 DOCKER_IMAGE="${IMAGE_REPOSITORY}:${IMAGE_TAG}"
 
 docker build -t $DOCKER_IMAGE --rm --compress -f- ${1-$(pwd)} <<EOF
-FROM docker.io/bobra/nginx:1.31.4.4
+FROM docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea
 COPY . /static/
 RUN sed -i 's/php.conf/static.conf/' /etc/nginx/nginx.conf
 EOF
