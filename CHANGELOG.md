@@ -17,8 +17,10 @@
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
 - `docker-build` (`docker/build.sh`): remove bash xtrace (`-x`) and export/pass `DOCKER_BUILD_ARGS` by name (`--build-arg "$ARG"`) so build-arg values are not exposed in command-line arguments or build logs.
 - `aws-ecs-deploy` (`aws/ecs/deploy.sh`): remove bash xtrace (`-x`) so ECS task definition JSON (including plaintext container environment variables) is not dumped into build logs.
+- `docker-build-nginx` / `docker-start-nginx` (`docker/nginx/build.sh`, `docker/nginx/start.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
 
 ### Changed
+- `package.json` gets a `files` allowlist (`release.js`, `utils/`, `aws/`, `docker/`), so the npm package ships only the bin scripts and their modules plus `package.json`, `README.md` and `LICENSE`; `tests/`, `.github/` and `CHANGELOG.md` are no longer published.
 - Repository moved to [horat1us-oss/release-utils](https://github.com/horat1us-oss/release-utils); `package.json` `repository`, `bugs` and `homepage` point there. The npm package name is unchanged.
 
 ### Removed

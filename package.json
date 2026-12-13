@@ -30,5 +30,11 @@
   },
   "engines": {
     "node": ">=18"
-  }
+  },
+  "files": [
+    "release.js",
+    "utils/",
+    "aws/",
+    "docker/"
+  ]
 }
