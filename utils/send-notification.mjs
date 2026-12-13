@@ -387,12 +387,12 @@ export const sendNotification = async ({
 
         const variables = JSON.parse(environment);
 
+        // META_VERSION from env.json, else meta.json's version; a missing or invalid meta.json changes nothing.
         try {
-            await fs.promises.access(path.resolve(cwd, "./meta.json"), fs.constants.F_OK)
-
-            const meta = await fs.promises.readFile(path.resolve(cwd, "./meta.json"), "utf8");
-
-            variables.META_VERSION = JSON.parse(meta).version;
+            const { version } = JSON.parse(await fs.promises.readFile(path.resolve(cwd, "./meta.json"), "utf8"));
+            if (!variables.META_VERSION && typeof version === "string" && version) {
+                variables.META_VERSION = version;
+            }
         } catch (err) {}
 
         return variables;
