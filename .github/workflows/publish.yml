@@ -32,12 +32,12 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
             exit 1
           fi
-      - name: Check npm supports trusted publishing (11.5.1+)
+      - name: Check npm supports staged publishing (11.15.0+)
         run: |
           npm_version="$(npm --version)"
           echo "npm $npm_version"
-          printf '%s\n' 11.5.1 "$npm_version" | sort -V -C || {
-            echo "::error::npm $npm_version is older than 11.5.1"
+          printf '%s\n' 11.15.0 "$npm_version" | sort -V -C || {
+            echo "::error::npm $npm_version is older than 11.15.0"
             exit 1
           }
-      - run: npm publish
+      - run: npm stage publish
