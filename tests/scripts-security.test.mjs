@@ -77,6 +77,8 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
                     CODEBUILD_WEBHOOK_HEAD_REF: "refs/heads/feature",
                     RELEASE_TYPE: "backend",
                     RELEASE_ENVIRONMENT: "production",
+                    RELEASE_TAGS: "hotfix",
+                    RELEASE_PROJECT: "example-site",
                     ...secrets,
                 },
             }
@@ -103,6 +105,8 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
         assert.equal(parsed.CODEBUILD_WEBHOOK_HEAD_REF, "refs/heads/feature");
         assert.equal(parsed.RELEASE_TYPE, "backend");
         assert.equal(parsed.RELEASE_ENVIRONMENT, "production");
+        assert.equal(parsed.RELEASE_TAGS, "hotfix");
+        assert.equal(parsed.RELEASE_PROJECT, "example-site");
 
         for (const [key, value] of Object.entries(secrets)) {
             assert.equal(Object.prototype.hasOwnProperty.call(parsed, key), false, `Secret key ${key} leaked into JSON`);

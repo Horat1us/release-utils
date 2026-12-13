@@ -36,19 +36,19 @@ All 13 variables below are computed and exported by the script, so they always a
 
 ## Pass-Through Variables
 
-The 20 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
+The 22 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
 
 | Group | Variables |
 | --- | --- |
 | CodeBuild metadata (9) | `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME` |
 | CodeBuild webhook metadata (7) | `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER` |
-| Region & release metadata (4) | `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT` |
+| Region & release metadata (6) | `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_PROJECT` |
 
 ## Behavior & Notes
 
 - **Detached `HEAD` fallback:** When `git symbolic-ref HEAD --short` returns empty, `CODEBUILD_GIT_BRANCH` falls back to the first column of the second line of `git branch -a --contains HEAD` (`sed -n 2p | awk '{ printf $1 }'`) and strips a leading `remotes/origin/` prefix.
 - **Pull request detection:** `CODEBUILD_PULL_REQUEST` defaults to `"false"`. If `CODEBUILD_GIT_BRANCH` matches `pr-*`, the `pr-` prefix is stripped (e.g., `pr-42` → `"42"`).
-- **Allowlisted JSON output:** Output is printed as a single-line JSON object to stdout (`JSON.stringify`) containing only keys from the 33-key allowlist (13 derived + 20 pass-through). Typically redirected to `env.json` and included in CodeBuild artifacts for [telegram-notify-deploy](telegram-notify.md).
+- **Allowlisted JSON output:** Output is printed as a single-line JSON object to stdout (`JSON.stringify`) containing only keys from the 35-key allowlist (13 derived + 22 pass-through). Typically redirected to `env.json` and included in CodeBuild artifacts for [telegram-notify-deploy](telegram-notify.md).
 - **Non-fatal lookups:** `aws sts get-caller-identity` and `git describe --tags --exact-match` suppress stderr and yield `""` when unavailable (e.g., missing STS permissions or an untagged commit). The script does not set `set -e`, so it exits with `node`'s exit status (`0` on success).
 
 ## Example

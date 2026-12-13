@@ -14,6 +14,7 @@ import {
     createSafeHttpError,
     formatErrorForLog,
     sendNotification,
+    toHashtag,
 } from "../utils/send-notification.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +56,39 @@ const GITHUB_ENV = {
     FAILURE: "0",
     RELEASE_TYPE: "backend",
 };
+
+// Sends one notification to a mock Telegram/GitHub server and returns the message text.
+async function sendAndCapture({ env, args = [], files = {}, githubCommit }) {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
+    let text;
+    try {
+        for (const [name, content] of Object.entries(files)) {
+            fs.writeFileSync(path.join(cwd, name), JSON.stringify(content));
+        }
+        await withMockServer(
+            (req, res) => {
+                let body = "";
+                req.on("data", (chunk) => { body += chunk; });
+                req.on("end", () => {
+                    const isTelegram = req.url.startsWith("/bot");
+                    text = isTelegram ? JSON.parse(body).text : text;
+                    res.writeHead(200, { "Content-Type": "application/json" });
+                    res.end(JSON.stringify(isTelegram ? { ok: true, result: {} } : githubCommit));
+                });
+            },
+            (baseUrl) => sendNotification({
+                env: { TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN, TELEGRAM_CHAT_ID: "-100123456", ...env },
+                argv: ["node", "telegram-notify-deploy", ...args],
+                cwd,
+                telegramApiBaseUrl: baseUrl,
+                githubApiBaseUrl: baseUrl,
+            })
+        );
+    } finally {
+        fs.rmSync(cwd, { recursive: true, force: true });
+    }
+    return text;
+}
 
 function captureWarnings() {
     const warnings = [];
@@ -161,7 +195,7 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
             assert.equal(receivedRequest.body.chat_id, "-100123456");
             assert.equal(receivedRequest.body.parse_mode, "HTML");
             assert.deepEqual(receivedRequest.body.link_preview_options, { is_disabled: true });
-            assert.match(receivedRequest.body.text, /Project Horat1us\/release-utils/);
+            assert.match(receivedRequest.body.text, /<b>#horat1us_release_utils<\/b>/);
         }
     );
 });
@@ -185,7 +219,7 @@ test("sendNotification accepts --release-type=package", async () => {
                 telegramApiBaseUrl: baseUrl,
             });
 
-            assert.match(receivedText, /📦/);
+            assert.match(receivedText, /📦 #package/);
         }
     );
 });
@@ -690,7 +724,7 @@ test("sendNotification falls back to CodeBuild git variables when the GitHub loo
 
                 assert.equal(hits.github, 3);
                 assert.equal(hits.telegram.length, 1);
-                assert.match(hits.telegram[0], /Fallback Author/);
+                assert.match(hits.telegram[0], /👤 #fallback_author/);
                 assert.match(hits.telegram[0], /fallback commit message/);
                 assert.match(warnings.join("\n"), /falling back to CODEBUILD_GIT_MESSAGE/);
                 assertNoSecrets(warnings.join("\n"));
@@ -711,4 +745,131 @@ test("createSafeHttpError redacts secrets embedded in non-response error message
     );
     assert.match(safe.message, /^Telegram sendMessage failed \(ECONNRESET\):/);
     assertNoSecrets(safe.message);
+});
+
+test("toHashtag turns a name into one hashtag, or null when it cannot be one", () => {
+    const cases = [
+        ["example-org/personal-area", "#example_org_personal_area"],
+        ["#Hotfix", "#hotfix"],
+        ["  Jane   Doe ", "#jane_doe"],
+        ["Олена Петренко", "#олена_петренко"],
+        ["Йосип".normalize("NFD"), "#йосип"],
+        ["--a__b..", "#a_b"],
+        ["1.4.2", "#1_4_2"],
+        ["2024", null],
+        ["-/-", null],
+        ["", null],
+    ];
+    for (const [input, expected] of cases) {
+        assert.equal(toHashtag(input), expected, input);
+    }
+});
+
+test("sendNotification renders a single-line commit in GitHub mode", async () => {
+    const text = await sendAndCapture({
+        env: {
+            GIT_COMMIT_MESSAGE: "fix: handle <empty> callback\r\n",
+            GIT_COMMIT_AUTHOR: "Jane Doe",
+            GIT_COMMIT_URL: "https://github.com/example-org/personal-area/commit/a1b2c3d4e5f6",
+            GITHUB_REPOSITORY: "example-org/personal-area",
+            FAILURE: "1",
+            RELEASE_TYPE: "android",
+            RELEASE_ENVIRONMENT: "test",
+        },
+    });
+
+    assert.equal(text, [
+        "🛑 #failed · <b>#example_org_personal_area</b>",
+        "🤖 #android · 🧪 #test",
+        `<a href="https://github.com/example-org/personal-area/commit/a1b2c3d4e5f6">a1b2c3d</a> · 👤 #jane_doe`,
+        "fix: handle &lt;empty&gt; callback",
+    ].join("\n"));
+});
+
+test("sendNotification renders a multi-line commit with a version in AWS mode", async () => {
+    const text = await sendAndCapture({
+        env: { GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN, REPO_OWNER: "example-org", REPO_NAME: "site" },
+        files: {
+            "env.json": {
+                CODEBUILD_BUILD_SUCCEEDING: "1",
+                CODEBUILD_PROJECT: "org-site-release:1234",
+                CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe12345678",
+                CODEBUILD_BUILD_NUMBER: "42",
+                CODEBUILD_BUILD_URL: "https://console.aws.amazon.com/codebuild/42",
+                RELEASE_TYPE: "web",
+                RELEASE_ENVIRONMENT: "production",
+            },
+            "meta.json": { version: "1.4.2" },
+        },
+        githubCommit: {
+            html_url: "https://github.com/example-org/site/commit/f00dbabe12345678",
+            author: { name: "Jane Doe" },
+            message: "fix(payments): guard callback\r\n\r\nEmpty body & no signature.\r\n",
+        },
+    });
+
+    assert.equal(text, [
+        "✅ #success · <b>#org_site_release</b> <code>1.4.2</code>",
+        "🌐 #web · 🚀 #production",
+        `<a href="https://github.com/example-org/site/commit/f00dbabe12345678">f00dbab</a> · 👤 #jane_doe`,
+        "fix(payments): guard callback",
+        "<blockquote expandable>Empty body &amp; no signature.</blockquote>",
+        `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>.`,
+    ].join("\n"));
+});
+
+test("sendNotification omits the commit link when the hash or the URL is missing", async () => {
+    const cases = [
+        // No GITHUB_SHA, and the URL has no commit hash in it.
+        { env: { ...GITHUB_ENV } },
+        // A short hash, but no URL without the GitHub lookup.
+        {
+            env: {},
+            files: {
+                "env.json": {
+                    CODEBUILD_BUILD_SUCCEEDING: "1",
+                    CODEBUILD_PROJECT: "example-service:1",
+                    CODEBUILD_GIT_SHORT_COMMIT: "a1b2c3d",
+                    CODEBUILD_GIT_MESSAGE: "test commit",
+                    CODEBUILD_GIT_AUTHOR: "Author",
+                },
+            },
+        },
+    ];
+    for (const options of cases) {
+        const text = await sendAndCapture(options);
+        assert.match(text, /\n👤 #author\ntest commit$/);
+        assert.doesNotMatch(text, /<a /);
+    }
+});
+
+test("sendNotification shows the author as plain text when it cannot be a hashtag", async () => {
+    for (const [author, expected] of [["42", "👤 42"], ["<>", "👤 &lt;&gt;"]]) {
+        const text = await sendAndCapture({ env: { ...GITHUB_ENV, GIT_COMMIT_AUTHOR: author } });
+        assert.match(text, new RegExp(`\n${expected}\n`));
+    }
+});
+
+test("sendNotification adds custom tags without duplicates", async () => {
+    const text = await sendAndCapture({
+        env: { ...GITHUB_ENV, RELEASE_TYPE: "web", RELEASE_ENVIRONMENT: "production", RELEASE_TAGS: "ignored" },
+        args: ["--tags=Hotfix,#hotfix web, production 2024 Release-Candidate"],
+    });
+
+    assert.equal(text.split("\n")[1], "🌐 #web · 🚀 #production · #hotfix · #release_candidate");
+});
+
+test("sendNotification takes the project from env.json, then --project, then RELEASE_PROJECT", async () => {
+    const awsFiles = {
+        "env.json": { CODEBUILD_BUILD_SUCCEEDING: "1", CODEBUILD_PROJECT: "codebuild-project:1", RELEASE_PROJECT: "from-json" },
+    };
+    const cases = [
+        { env: {}, files: awsFiles, args: ["--project=from-cli"], header: "<b>#from_json</b>" },
+        { env: { ...GITHUB_ENV, RELEASE_PROJECT: "from-env" }, args: ["--project=org-site-release"], header: "<b>#org_site_release</b>" },
+        { env: { ...GITHUB_ENV, RELEASE_PROJECT: "2024" }, header: "<b>2024</b>" },
+    ];
+    for (const { header, ...options } of cases) {
+        const text = await sendAndCapture(options);
+        assert.equal(text.split("\n")[0], `✅ #success · ${header}`);
+    }
 });

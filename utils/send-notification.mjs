@@ -185,20 +185,20 @@ export const withRetry = async (context, request, { attempts = 3, sleep = defaul
 };
 
 const RELEASE_TYPES = {
-    'android': { emoji: '🤖', label: 'Mobile Android' },
-    'ios': { emoji: '🍎', label: 'Mobile iOS' },
-    'web': { emoji: '🌐', label: 'Web' },
-    'backend': { emoji: '⚙️', label: 'Backend' },
-    'internal': { emoji: '🔧', label: 'Internal' },
-    'telegram': { emoji: '✈️', label: 'Telegram' },
-    'package': { emoji: '📦', label: 'Package' }
+    'android': { emoji: '🤖' },
+    'ios': { emoji: '🍎' },
+    'web': { emoji: '🌐' },
+    'backend': { emoji: '⚙️' },
+    'internal': { emoji: '🔧' },
+    'telegram': { emoji: '✈️' },
+    'package': { emoji: '📦' }
 };
 
 const ENVIRONMENTS = {
-    'dev': { emoji: '🛠️', label: 'Development' },
-    'test': { emoji: '🧪', label: 'Test' },
-    'staging': { emoji: '🔬', label: 'Staging' },
-    'production': { emoji: '🚀', label: 'Production' }
+    'dev': { emoji: '🛠️' },
+    'test': { emoji: '🧪' },
+    'staging': { emoji: '🔬' },
+    'production': { emoji: '🚀' }
 };
 
 const parseArguments = (argv = process.argv) => {
@@ -212,6 +212,12 @@ const parseArguments = (argv = process.argv) => {
         if (arg.startsWith('--environment=')) {
             parsed.environment = arg.split('=')[1];
         }
+        if (arg.startsWith('--tags=')) {
+            parsed.tags = arg.split('=')[1];
+        }
+        if (arg.startsWith('--project=')) {
+            parsed.project = arg.split('=')[1];
+        }
     }
     
     return parsed;
@@ -221,19 +227,28 @@ const validateReleaseType = (releaseType) => {
     return releaseType in RELEASE_TYPES;
 };
 
-const getReleaseTypeEmoji = (releaseType) => {
+const getReleaseTypeTag = (releaseType) => {
     const config = RELEASE_TYPES[releaseType];
-    return config ? `${config.emoji} [${config.label}]` : '';
+    return config ? `${config.emoji} #${releaseType}` : '';
 };
 
 const validateEnvironment = (environment) => {
     return environment in ENVIRONMENTS;
 };
 
-const getEnvironmentLabel = (environment) => {
+const getEnvironmentTag = (environment) => {
     const config = ENVIRONMENTS[environment];
-    return config ? `${config.emoji} ${config.label}` : '';
+    return config ? `${config.emoji} #${environment}` : '';
 };
+
+// One hashtag per name: other characters (`-`, `/`, `.`, spaces) become `_`; null when empty or all digits.
+export const toHashtag = (value) => {
+    const tag = String(value || "").normalize("NFC").replace(/^#+/, "").toLowerCase()
+        .replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    return tag && !/^\d+$/.test(tag) ? `#${tag}` : null;
+};
+
+const COMMIT_SHA_IN_URL = /\/commit\/([0-9a-f]{7,40})/i;
 
 export const sendNotification = async ({
     env = process.env,
@@ -363,6 +378,7 @@ export const sendNotification = async ({
         let project,
             isSucceed,
             commitId,
+            shortCommit,
             githubToken,
             repoOwner,
             repoName,
@@ -398,6 +414,7 @@ export const sendNotification = async ({
                     author = variables.CODEBUILD_GIT_AUTHOR;
                 }
 
+                shortCommit = variables.CODEBUILD_GIT_SHORT_COMMIT || commitId || variables.CODEBUILD_GIT_COMMIT;
                 buildNumber = variables.CODEBUILD_BUILD_NUMBER;
                 buildUrl = variables.CODEBUILD_BUILD_URL;
                 break;
@@ -408,40 +425,58 @@ export const sendNotification = async ({
                 url = env.GIT_COMMIT_URL;
                 author = env.GIT_COMMIT_AUTHOR;
                 commitMessage = env.GIT_COMMIT_MESSAGE;
+                shortCommit = env.GITHUB_SHA;
                 break;
         }
 
-        const releaseTypeEmoji = releaseType ? getReleaseTypeEmoji(releaseType) : '';
-        let message = `${isSucceed ? "✅" : "🛑"}\t<b>Project ${escapeHtml(project)}</b>. ${releaseTypeEmoji}`;
+        const fromEnvJson = variables || {};
+        project = fromEnvJson.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT || project;
+        shortCommit = (shortCommit || url?.match(COMMIT_SHA_IN_URL)?.[1])?.slice(0, 7);
 
-        if (environment) {
-            message += `\nEnvironment: ${getEnvironmentLabel(environment)}.`;
-        }
+        const statusTag = isSucceed ? "#success" : "#failed";
+        const projectTag = toHashtag(project);
+        const version = variables && variables.META_VERSION;
+        const header = `${isSucceed ? "✅" : "🛑"} ${statusTag} · <b>${projectTag || escapeHtml(project)}</b>`
+            + (version ? ` <code>${escapeHtml(String(version))}</code>` : "");
 
-        if (variables && variables.META_VERSION) {
-            message += `\nVersion: ${variables.META_VERSION}.`;
-        }
-
-        if (author && commitMessage) {
-            const escapedAuthor = escapeHtml(author);
-            const shortenedCommitMessage = commitMessage.length > 3000
-                ? `${commitMessage.slice(0, 2999).replace(/[\uD800-\uDBFF]$/, '')}…`
-                : commitMessage;
-            const escapedCommitMessage = escapeHtml(shortenedCommitMessage);
-
-            if (url) {
-                message += `\n<a href="${url}">Commit</a>`;
-            } else {
-                message += "\nCommit";
+        const facets = [getReleaseTypeTag(releaseType), getEnvironmentTag(environment)].filter(Boolean);
+        const seen = new Set([statusTag, projectTag, ...facets.map((facet) => facet.split(" ")[1])]);
+        const tags = fromEnvJson.RELEASE_TAGS || args.tags || env.RELEASE_TAGS || "";
+        for (const tag of tags.split(/[\s,]+/).map(toHashtag)) {
+            if (tag && !seen.has(tag)) {
+                seen.add(tag);
+                facets.push(tag);
             }
-            message += `. Author: ${escapedAuthor}.\n<blockquote expandable>${escapedCommitMessage}</blockquote>`;
         }
 
+        const commitLine = [];
+        if (shortCommit && url) {
+            commitLine.push(`<a href="${escapeHtml(url)}">${escapeHtml(shortCommit)}</a>`);
+        }
+        if (author) {
+            commitLine.push(`👤 ${toHashtag(author) || escapeHtml(author)}`);
+        }
+
+        const text = (commitMessage || "").replace(/\r\n/g, "\n").trim();
+        const shortenedText = text.length > 3000
+            ? `${text.slice(0, 2999).replace(/[\uD800-\uDBFF]$/, '')}…`
+            : text;
+        const [subject, ...bodyLines] = shortenedText.split("\n");
+        const body = bodyLines.join("\n").trim();
+
+        const ciLine = [];
         if (buildNumber && buildUrl) {
-            message += `\nAWS <a href="${buildUrl}">CodeBuild #${buildNumber}</a>.`;
+            ciLine.push(`AWS <a href="${buildUrl}">CodeBuild #${buildNumber}</a>.`);
         }
 
-        return message;
+        return [
+            header,
+            facets.join(" · "),
+            commitLine.join(" · "),
+            escapeHtml(subject),
+            body && `<blockquote expandable>${escapeHtml(body)}</blockquote>`,
+            ciLine.join(" · "),
+        ].filter(Boolean).join("\n");
     }
 
     if (env.GIT_COMMIT_MESSAGE
