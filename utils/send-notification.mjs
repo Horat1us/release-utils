@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
@@ -284,6 +285,39 @@ const formatDuration = (ms) => {
         : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
 };
 
+// One git call for the commit's SHA, author and whole message. `--end-of-options` keeps a value from the
+// environment from being read as a git option. Throws when git, the repository or the commit is unavailable.
+const readGitCommit = (ref, cwd) => {
+    const [sha, author, message] = execFileSync(
+        "git", ["log", "-1", "--format=%H%x00%an%x00%B", "--end-of-options", ref, "--"],
+        { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+    ).split("\0");
+    return { sha, author, message };
+};
+
+// In GitHub Actions, fills unset commit details from the local checkout; explicit values win. Never throws.
+const withGitHubCommit = (env, cwd, readCommit) => {
+    let commit = {};
+    if (!(env.GITHUB_SHA && env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR)) {
+        try {
+            commit = readCommit(env.GITHUB_SHA || "HEAD", cwd) || {};
+        } catch {
+            console.warn("Warning: could not read the git commit (is the repository checked out?); sending without commit details");
+        }
+    }
+    const sha = env.GITHUB_SHA || commit.sha;
+    const url = sha && env.GITHUB_REPOSITORY
+        ? `${env.GITHUB_SERVER_URL || "https://github.com"}/${env.GITHUB_REPOSITORY}/commit/${sha}`
+        : undefined;
+    return {
+        ...env,
+        GITHUB_SHA: sha,
+        GIT_COMMIT_MESSAGE: env.GIT_COMMIT_MESSAGE || commit.message,
+        GIT_COMMIT_AUTHOR: env.GIT_COMMIT_AUTHOR || commit.author,
+        GIT_COMMIT_URL: env.GIT_COMMIT_URL || url,
+    };
+};
+
 export const sendNotification = async ({
     env = process.env,
     argv = process.argv,
@@ -292,8 +326,13 @@ export const sendNotification = async ({
     githubApiBaseUrl = "https://api.github.com",
     sleep = defaultSleep,
     now = Date.now,
+    readCommit = readGitCommit,
 } = {}) => {
     const args = parseArguments(argv);
+    // Also under --dry-run: the lookup is local and read-only, so the preview matches a real run.
+    if (env.GITHUB_ACTIONS === "true") {
+        env = withGitHubCommit(env, cwd, readCommit);
+    }
     const secrets = collectSecrets(env);
     // Under --dry-run nothing is sent: no bot key is needed, and a missing chat ID is left out of the payload.
     const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY", !args.dryRun);
@@ -601,10 +640,9 @@ export const sendNotification = async ({
         return { message, silent: isSilent(silentMode, isSucceed, environment), replyMarkup };
     }
 
-    if (env.GIT_COMMIT_MESSAGE
-        && env.GIT_COMMIT_AUTHOR
-        && env.GIT_COMMIT_URL
-        && env.GITHUB_REPOSITORY) {
+    // GitHub Actions always uses GitHub mode, so a failed git lookup only leaves the commit details out.
+    if (env.GITHUB_REPOSITORY && (env.GITHUB_ACTIONS === "true"
+        || (env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR && env.GIT_COMMIT_URL))) {
 
         const message = await getMessage("github", undefined, resolveReleaseType(), resolveEnvironment(), resolveReleaseUrl());
         return await sendMessage(message);
