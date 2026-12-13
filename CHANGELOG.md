@@ -24,7 +24,11 @@
 ### Changed
 - `telegram-notify-deploy`: messages are sent with link previews disabled (`link_preview_options: { is_disabled: true }`), so commit and CodeBuild links no longer add a preview card.
 - `package.json` gets a `files` allowlist (`release.mjs`, `utils/`, `aws/`, `docker/`), so the npm package ships only the bin scripts and their modules plus `package.json`, `README.md` and `LICENSE`; `tests/`, `.github/` and `CHANGELOG.md` are no longer published.
+- `telegram-notify-deploy`: reads the bot token from `TELEGRAM_BOT_API_KEY` and the chat from `TELEGRAM_CHAT_ID`. Values are trimmed, and an empty value counts as unset. A missing value fails with `Missing required environment variable TELEGRAM_…`. Secret redaction covers both `TELEGRAM_BOT_API_KEY` and `BOT_API_KEY`.
 - Repository moved to [horat1us-oss/release-utils](https://github.com/horat1us-oss/release-utils); `package.json` `repository`, `bugs` and `homepage` point there. The npm package name is unchanged.
+
+### Deprecated
+- `telegram-notify-deploy`: `BOT_API_KEY` and `CHAT_ID`, which are removed in 6.0.0. They still work as fallbacks with a warning; setting both a new and an old name uses the new one and also warns.
 
 ### Removed
 - `axios` dependency: `telegram-notify-deploy` uses the built-in `fetch`, so the package has no runtime dependencies.

@@ -41,10 +41,12 @@ Flags require `=` syntax (space-separated values are ignored).
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `BOT_API_KEY` | Yes | — | Telegram bot token (`<id>:<secret>`). Leading/trailing whitespace is trimmed. |
-| `CHAT_ID` | Yes | — | Target Telegram chat or channel ID. |
+| `TELEGRAM_BOT_API_KEY` | Yes | — | Telegram bot token (`<id>:<secret>`). Leading/trailing whitespace is trimmed. |
+| `TELEGRAM_CHAT_ID` | Yes | — | Target Telegram chat or channel ID. Leading/trailing whitespace is trimmed. |
 | `RELEASE_TYPE` | No | — | Fallback release type if not set in `env.json` or `--release-type=`. |
 | `RELEASE_ENVIRONMENT` | No | — | Fallback environment if not set in `env.json` or `--environment=`. |
+
+**Deprecated names:** `BOT_API_KEY` and `CHAT_ID` still work as fallbacks for `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID` and will be removed in 6.0.0. An empty or whitespace-only value counts as unset. Using a deprecated name prints a warning, and so does setting both names (the `TELEGRAM_*` one wins). Warnings name the variables, never their values.
 
 **Precedence for `RELEASE_TYPE` and `RELEASE_ENVIRONMENT`:**
 1. `./env.json` (`RELEASE_TYPE` / `RELEASE_ENVIRONMENT`, AWS CodeBuild mode only)
@@ -79,9 +81,9 @@ When all three variables below are set alongside `CODEBUILD_RESOLVED_SOURCE_VERS
 - **Retries & backoff:** Both Telegram `sendMessage` and GitHub `getCommitInfo` retry up to 3 attempts total on transient network errors (`ECONNRESET`, `ECONNABORTED`, `ETIMEDOUT`, `ECONNREFUSED`, `EAI_AGAIN`, `ENOTFOUND`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_BODY_TIMEOUT`), HTTP `429`, and HTTP `5xx`. Backoff delays are `1s` then `3s`. When a response specifies Telegram `parameters.retry_after` or a `Retry-After` header, that delay is used instead; if it exceeds `30s`, retries stop immediately and the error is treated as transient. Non-`429` HTTP `4xx` responses are not retried.
 - **Exit codes:**
   - `0` — Message delivered, **or** Telegram delivery failed with a transient error after retries (logs a warning so temporary Telegram outages do not fail builds).
-  - `255` (`process.exit(-1)`) — Configuration or non-transient error: invalid `--release-type` or `--environment`, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
+  - `255` (`process.exit(-1)`) — Configuration or non-transient error: missing `TELEGRAM_BOT_API_KEY` or `TELEGRAM_CHAT_ID` (and their deprecated fallbacks), invalid `--release-type` or `--environment`, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
 - **GitHub lookup fallback:** In AWS CodeBuild mode, if the optional GitHub commit lookup throws, a warning is logged; if it succeeds without both `author.name` and `message`, it falls back silently. In either case, the script falls back to `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` from `./env.json` only when both are set (otherwise the commit section is omitted).
-- **Secret redaction:** `BOT_API_KEY` (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings and error logs. Raw `fetch` error internals are stripped.
+- **Secret redaction:** `TELEGRAM_BOT_API_KEY` and the deprecated `BOT_API_KEY`, both when set (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings and error logs. Raw `fetch` error internals are stripped.
 - **HTML formatting & truncation:** Messages use Telegram `parse_mode: "HTML"` with link previews disabled (`link_preview_options: { is_disabled: true }`). Project name, commit author, and commit message are HTML-escaped. Commit messages over 3000 characters are truncated to 2999 characters + `…` (preserving UTF-16 surrogate pairs) and rendered inside `<blockquote expandable>`.
 
 ## Examples
@@ -96,7 +98,7 @@ phases:
       - telegram-notify-deploy --release-type=backend --environment=production
 ```
 
-Configure `BOT_API_KEY`, `CHAT_ID` (and optionally `GITHUB_AUTH_TOKEN`, `REPO_OWNER`, `REPO_NAME`) in the CodeBuild project environment.
+Configure `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID` (and optionally `GITHUB_AUTH_TOKEN`, `REPO_OWNER`, `REPO_NAME`) in the CodeBuild project environment.
 
 ### GitHub Actions
 
@@ -115,8 +117,8 @@ Configure `BOT_API_KEY`, `CHAT_ID` (and optionally `GITHUB_AUTH_TOKEN`, `REPO_OW
 - name: Notify Telegram
   if: always()
   env:
-    BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
-    CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
+    TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     GITHUB_REPOSITORY: ${{ github.repository }}
     FAILURE: ${{ job.status != 'success' && 1 || 0 }}
   run: telegram-notify-deploy --release-type=web --environment=staging

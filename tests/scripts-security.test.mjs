@@ -44,6 +44,8 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
 
         const secrets = {
             BOT_API_KEY: "123456789:SUPER_SECRET_BOT_TOKEN",
+            TELEGRAM_BOT_API_KEY: "987654321:SUPER_SECRET_TELEGRAM_BOT_TOKEN",
+            TELEGRAM_CHAT_ID: "-100SUPER_SECRET_CHAT_ID",
             GITHUB_AUTH_TOKEN: "ghp_SUPER_SECRET_GITHUB_TOKEN",
             AWS_SECRET_ACCESS_KEY: "SUPER_SECRET_AWS_KEY",
             AWS_SESSION_TOKEN: "SUPER_SECRET_AWS_SESSION",
