@@ -1081,10 +1081,16 @@ test("sendNotification --dry-run prints the payload normal mode sends, sends not
 });
 
 test("sendNotification --dry-run still rejects an invalid configuration", async () => {
-    await assert.rejects(
-        sendNotification({ env: { ...GITHUB_ENV, TELEGRAM_BOT_API_KEY: "" }, argv: ["node", "telegram-notify-deploy", "--dry-run", "--release-type=mobile"] }),
-        /Invalid release type "mobile"/
-    );
+    const cases = [
+        [["--dry-run", "--release-type=mobile"], /Invalid release type "mobile"/],
+        [["--dry-run=true"], /--dry-run does not take a value/],
+    ];
+    for (const [args, message] of cases) {
+        await assert.rejects(
+            sendNotification({ env: { ...GITHUB_ENV, TELEGRAM_BOT_API_KEY: "" }, argv: ["node", "telegram-notify-deploy", ...args] }),
+            (error) => message.test(error.message) && error.transient !== true
+        );
+    }
 });
 
 test("sendNotification --dry-run does not print secrets", async () => {
