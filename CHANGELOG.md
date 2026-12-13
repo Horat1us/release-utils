@@ -20,6 +20,7 @@
 - `docker-build-nginx` / `docker-start-nginx` (`docker/nginx/build.sh`, `docker/nginx/start.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
 
 ### Changed
+- `package.json` gets a `files` allowlist (`release.js`, `utils/`, `aws/`, `docker/`), so the npm package ships only the bin scripts and their modules plus `package.json`, `README.md` and `LICENSE`; `tests/`, `.github/` and `CHANGELOG.md` are no longer published.
 - Repository moved to [horat1us-oss/release-utils](https://github.com/horat1us-oss/release-utils); `package.json` `repository`, `bugs` and `homepage` point there. The npm package name is unchanged.
 
 ### Fixed
