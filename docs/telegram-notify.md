@@ -82,7 +82,7 @@ When all three variables below are set alongside `CODEBUILD_RESOLVED_SOURCE_VERS
   - `255` (`process.exit(-1)`) — Configuration or non-transient error: invalid `--release-type` or `--environment`, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
 - **GitHub lookup fallback:** In AWS CodeBuild mode, if the optional GitHub commit lookup throws, a warning is logged; if it succeeds without both `author.name` and `message`, it falls back silently. In either case, the script falls back to `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` from `./env.json` only when both are set (otherwise the commit section is omitted).
 - **Secret redaction:** `BOT_API_KEY` (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings and error logs. Raw `fetch` error internals are stripped.
-- **HTML formatting & truncation:** Messages use Telegram `parse_mode: "HTML"`. Project name, commit author, and commit message are HTML-escaped. Commit messages over 3000 characters are truncated to 2999 characters + `…` (preserving UTF-16 surrogate pairs) and rendered inside `<blockquote expandable>`.
+- **HTML formatting & truncation:** Messages use Telegram `parse_mode: "HTML"` with link previews disabled (`link_preview_options: { is_disabled: true }`). Project name, commit author, and commit message are HTML-escaped. Commit messages over 3000 characters are truncated to 2999 characters + `…` (preserving UTF-16 surrogate pairs) and rendered inside `<blockquote expandable>`.
 
 ## Examples
 

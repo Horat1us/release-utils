@@ -288,6 +288,7 @@ export const sendNotification = async ({
                 "chat_id": env.CHAT_ID,
                 "parse_mode": "HTML",
                 "text": message,
+                "link_preview_options": { "is_disabled": true },
             }),
         }), { sleep, secrets });
 
