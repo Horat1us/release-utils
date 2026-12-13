@@ -16,6 +16,7 @@
   - The task definition reaches `register-task-definition` through a `0600` temp file (`--cli-input-json file://`) instead of the command line, and `deregisteredAt` / `deleteRequestedAt` are stripped too.
 - `aws-ecs-deploy`: an `imagedefinitions.json` with several entries is now applied in full, each entry to the container of the same name, where 4.x used only the first entry. An entry whose name matches no container, or that has no `imageUri`, is an error before anything is registered. A single-entry file still falls back to the first container.
 - `telegram-notify-deploy`: successful deploys to `dev`, `test` and `staging` are now sent silently (Telegram `disable_notification`, no sound). Production, deploys without an environment and every failure stay loud. Use `--silent=never` or `TELEGRAM_SILENT=never` to keep every message loud.
+- Node.js 22 or later is required: `package.json` declares `"engines": { "node": ">=22" }`, and CI tests Node.js 22, 24 and 26. Node.js 18 and 20 are end-of-life. `npm` only warns (`EBADENGINE`) on an older Node.js unless `engine-strict` is set.
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -52,7 +53,6 @@
 
 ### Removed
 - `axios` dependency: `telegram-notify-deploy` uses the built-in `fetch`, so the package has no runtime dependencies.
-- Support for Node.js older than 18: `package.json` declares `"engines": { "node": ">=18" }`.
 - `telegram-notify-deploy` no longer reads `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` by default. Node's `fetch` uses them only with `NODE_USE_ENV_PROXY=1`, available since Node.js 22.21.0 and 24.0.0.
 - `docker-start-nginx` and `docker-stop-nginx` (`docker/nginx/start.sh`, `docker/nginx/stop.sh`): local preview helpers, not CI/release tools; no known consumer uses them. To get the same container, run:
   ```bash
@@ -67,7 +67,7 @@
 - `jq` and `bash` are no longer needed by `aws-ecs-deploy`.
 
 ### Fixed
-- `release` runs again on Node.js 18 and later: a plain `#!/usr/bin/env node` shebang and `.mjs` extensions on relative imports (it failed with `ERR_MODULE_NOT_FOUND`).
+- `release` runs again: a plain `#!/usr/bin/env node` shebang and `.mjs` extensions on relative imports (it failed with `ERR_MODULE_NOT_FOUND`).
 - `release` (`utils/git.mjs`): git runs through `execFileSync` without a shell, so a commit message with `'`, `$VAR` or `$(...)` is committed literally instead of breaking or being executed; a repository without tags gives the "No file or git tag to update!" error instead of a git failure.
 - `release`: `meta.json` / `package.json` keep a trailing newline, and exit codes are `1`, `2`, `3` instead of `-1`, `-2`, `-3` (`255`, `254`, `253`).
 - `aws-ecs-deploy` (`aws/ecs/deploy.mjs`): validates `imagedefinitions.json` before calling AWS and the AWS responses after; a failed `aws ecs` call stops the deploy with its exit code.

@@ -1,7 +1,17 @@
 {
   "name": "@horat1us/release-utils",
   "version": "4.14.1",
-  "description": "",
+  "description": "CI/CD utilities: release version bumps, Docker image builds, AWS ECS deploys, CodeBuild Git env export and Telegram deploy notifications",
+  "keywords": [
+    "release",
+    "ci",
+    "docker",
+    "aws",
+    "ecs",
+    "codebuild",
+    "telegram",
+    "deploy"
+  ],
   "type": "module",
   "main": "./release.mjs",
   "scripts": {
@@ -27,7 +37,7 @@
     "codebuild-export-git-env": "aws/codebuild/export-git-env.sh"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "files": [
     "release.mjs",
