@@ -199,11 +199,12 @@ test("aws-ecs-deploy applies image definitions, --image, --container, then --rep
     const { result, registered } = deploy({
         args: ["--replace-image", "example/nginx=example/nginx:3", "--container", "web=example/nginx:2", "--image", IMAGE,
             "--image-definitions", "imagedefinitions.json"],
-        imageDefinitions: [{ name: "app", imageUri: "app:2" }, { name: "web", imageUri: "web:2" }],
+        imageDefinitions: [{ name: "app", imageUri: "app:2" }, { name: "web", imageUri: "web:2" }, { name: "sidecar", imageUri: "sidecar:2" }],
+        containers: [...CONTAINERS, { name: "sidecar", image: "sidecar:1" }],
     });
 
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
-    assert.deepEqual(JSON.parse(registered).containerDefinitions.map((c) => c.image), [IMAGE, "example/nginx:3"]);
+    assert.deepEqual(JSON.parse(registered).containerDefinitions.map((c) => c.image), [IMAGE, "example/nginx:3", "sidecar:2"]);
 });
 
 test("aws-ecs-deploy --dry-run prints the image changes only and registers nothing", () => {
