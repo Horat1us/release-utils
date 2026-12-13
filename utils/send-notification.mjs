@@ -16,12 +16,13 @@ export const collectSecrets = (env = process.env) => {
         }
     };
 
-    const botApiKey = env.BOT_API_KEY;
-    if (typeof botApiKey === "string" && botApiKey.trim().length > 0) {
-        const trimmed = botApiKey.trim();
-        add(botApiKey);
-        add(trimmed);
-        add(encodeURIComponent(trimmed));
+    for (const botApiKey of [env.TELEGRAM_BOT_API_KEY, env.BOT_API_KEY]) {
+        if (typeof botApiKey === "string" && botApiKey.trim().length > 0) {
+            const trimmed = botApiKey.trim();
+            add(botApiKey);
+            add(trimmed);
+            add(encodeURIComponent(trimmed));
+        }
     }
 
     const githubToken = env.GITHUB_AUTH_TOKEN;
@@ -87,6 +88,21 @@ const TRANSIENT_CODES = [
 ];
 const BACKOFF_MS = [1000, 3000];
 const MAX_SERVER_WAIT_MS = 30_000;
+
+// Reads a TELEGRAM_* variable, falling back to its legacy name until 6.0.0. Warnings name variables, never values.
+const readTelegramVariable = (env, name, legacyName) => {
+    const value = (env[name] || "").trim();
+    const legacyValue = (env[legacyName] || "").trim();
+    if (value && legacyValue) {
+        console.warn(`Warning: both ${name} and deprecated ${legacyName} are set; using ${name}. Remove ${legacyName} before 6.0.0.`);
+    } else if (legacyValue) {
+        console.warn(`Warning: ${legacyName} is deprecated and will be removed in 6.0.0; use ${name} instead.`);
+    }
+    if (!value && !legacyValue) {
+        throw new Error(`Missing required environment variable ${name}`);
+    }
+    return value || legacyValue;
+};
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -229,6 +245,8 @@ export const sendNotification = async ({
 } = {}) => {
     const args = parseArguments(argv);
     const secrets = collectSecrets(env);
+    const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY");
+    const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", "CHAT_ID");
 
     const validTypesList = Object.keys(RELEASE_TYPES).join('|');
 
@@ -279,14 +297,13 @@ export const sendNotification = async ({
     }
 
     async function sendMessage(message) {
-        const apiKey = (env.BOT_API_KEY || "").trim();
         const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
         const data = await withRetry("Telegram sendMessage", () => requestJson(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                "chat_id": env.CHAT_ID,
+                "chat_id": chatId,
                 "parse_mode": "HTML",
                 "text": message,
                 "link_preview_options": { "is_disabled": true },
