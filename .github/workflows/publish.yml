@@ -41,3 +41,47 @@ jobs:
             exit 1
           }
       - run: npm stage publish
+
+  notify:
+    needs: publish
+    # Only after publish succeeded or failed, not when it was skipped or cancelled.
+    if: always() && (needs.publish.result == 'success' || needs.publish.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect commit metadata
+        run: |
+          eof="EOF_$(openssl rand -hex 16)"
+          {
+            echo "GIT_COMMIT_MESSAGE<<$eof"
+            git log -1 --format=%B
+            echo "$eof"
+            echo "GIT_COMMIT_AUTHOR<<$eof"
+            git log -1 --format=%an
+            echo "$eof"
+            echo "GIT_COMMIT_URL<<$eof"
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+            echo "$eof"
+          } >> "$GITHUB_ENV"
+      - name: Send the Telegram notification
+        env:
+          TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FAILURE: ${{ needs.publish.result != 'success' && 1 || 0 }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_API_KEY" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::notice::TELEGRAM_BOT_API_KEY or TELEGRAM_CHAT_ID is not set, so no Telegram notification is sent"
+            exit 0
+          fi
+          args=(--release-type=package --environment=production)
+          if [ "$FAILURE" = 0 ]; then
+            # Staged: the npm page returns 404 until a maintainer approves the release on npmjs.com.
+            version="$(node -p 'require("./package.json").version')"
+            args+=(--tags=staged "--url=https://www.npmjs.com/package/@horat1us/release-utils/v/$version")
+          fi
+          node ./utils/send-notification.mjs "${args[@]}"
