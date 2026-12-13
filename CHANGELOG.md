@@ -22,6 +22,7 @@
 - `docker-build-nginx`: `CONTAINER_NAME` (default `nginx`), `NGINX_BASE_IMAGE` (overrides the digest-pinned base image) and `NGINX_STATIC_CONF` (installs your own file as `/etc/nginx/static.conf`, through a BuildKit named build context, without writing into your directories).
 - `docker-build` and `docker-build-nginx`: when `DOCKER_LOGIN` and `DOCKER_PASSWORD` are both set, log in to Docker Hub with `--password-stdin` before the build.
 - `telegram-notify-deploy`: `--tags=<tag,...>` / `RELEASE_TAGS` add custom hashtags (comma- or space-separated, deduplicated), and `--project=<name>` / `RELEASE_PROJECT` replace the CI project name. Both read `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_TAGS` and `RELEASE_PROJECT` through to `env.json`.
+- `telegram-notify-deploy`: the branch on line 3, the git tag as the version when there is no `META_VERSION`, the build duration on the CodeBuild link, a `GitHub Actions #<run number>` link to the workflow run, and a `Diff` compare link when the previous commit is known (`CODEBUILD_WEBHOOK_PREV_COMMIT`, or `GITHUB_EVENT_BEFORE` set by the workflow to `${{ github.event.before }}`). The trailing period after the CodeBuild link is gone.
 
 ### Security
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.

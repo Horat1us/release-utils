@@ -58,7 +58,7 @@ const GITHUB_ENV = {
 };
 
 // Sends one notification to a mock Telegram/GitHub server and returns the message text.
-async function sendAndCapture({ env, args = [], files = {}, githubCommit }) {
+async function sendAndCapture({ env, args = [], files = {}, githubCommit, now }) {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
     let text;
     try {
@@ -82,6 +82,7 @@ async function sendAndCapture({ env, args = [], files = {}, githubCommit }) {
                 cwd,
                 telegramApiBaseUrl: baseUrl,
                 githubApiBaseUrl: baseUrl,
+                now,
             })
         );
     } finally {
@@ -814,7 +815,7 @@ test("sendNotification renders a multi-line commit with a version in AWS mode", 
         `<a href="https://github.com/example-org/site/commit/f00dbabe12345678">f00dbab</a> · 👤 #jane_doe`,
         "fix(payments): guard callback",
         "<blockquote expandable>Empty body &amp; no signature.</blockquote>",
-        `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>.`,
+        `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>`,
     ].join("\n"));
 });
 
@@ -871,5 +872,82 @@ test("sendNotification takes the project from env.json, then --project, then REL
     for (const { header, ...options } of cases) {
         const text = await sendAndCapture(options);
         assert.equal(text.split("\n")[0], `✅ #success · ${header}`);
+    }
+});
+
+const AWS_ENV_JSON = { CODEBUILD_BUILD_SUCCEEDING: "1", CODEBUILD_PROJECT: "example-service:1", RELEASE_TYPE: "backend" };
+
+test("sendNotification shows the branch on line 3, and none on a tag", async () => {
+    const cases = [
+        { env: { ...GITHUB_ENV, GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "feat/<x>" }, line: "<code>feat/&lt;x&gt;</code> · 👤 #author" },
+        { env: { ...GITHUB_ENV, GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v1.4.2" }, line: "👤 #author" },
+        { env: {}, files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_GIT_BRANCH: "master", CODEBUILD_GIT_AUTHOR: "Author", CODEBUILD_GIT_MESSAGE: "m" } }, line: "<code>master</code> · 👤 #author" },
+        { env: {}, files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_GIT_BRANCH: "HEAD", CODEBUILD_GIT_AUTHOR: "Author", CODEBUILD_GIT_MESSAGE: "m" } }, line: "👤 #author" },
+    ];
+    for (const { line, ...options } of cases) {
+        const text = await sendAndCapture(options);
+        assert.equal(text.split("\n")[2], line);
+    }
+});
+
+test("sendNotification falls back to the git tag when there is no META_VERSION", async () => {
+    const cases = [
+        { env: { ...GITHUB_ENV, GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v1.4.2" }, version: " <code>v1.4.2</code>" },
+        { env: { ...GITHUB_ENV, GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "v1.4.2" }, version: "" },
+        { env: {}, files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_GIT_TAG: "v1.4.2" } }, version: " <code>v1.4.2</code>" },
+        { env: {}, files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_GIT_TAG: "v1.4.2" }, "meta.json": { version: "1.5.0" } }, version: " <code>1.5.0</code>" },
+    ];
+    for (const { version, ...options } of cases) {
+        const text = await sendAndCapture(options);
+        assert.match(text.split("\n")[0], new RegExp(`</b>${version}$`));
+    }
+});
+
+test("sendNotification adds the build duration to the CodeBuild link and ignores invalid start times", async () => {
+    const now = () => 1_700_000_000_000;
+    const cases = [
+        [now() - 42_000, " (42s)"],
+        [now() - 134_000, " (2m 14s)"],
+        [now() - 3_900_000, " (1h 5m)"],
+        [now() + 1000, ""],
+        [now() - 24 * 60 * 60 * 1000, ""],
+        ["not-a-number", ""],
+    ];
+    for (const [startTime, duration] of cases) {
+        const text = await sendAndCapture({
+            env: {},
+            files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_BUILD_NUMBER: "42", CODEBUILD_BUILD_URL: "https://example.com/?a=1&b=2", CODEBUILD_START_TIME: String(startTime) } },
+            now,
+        });
+        assert.equal(text.split("\n").at(-1), `AWS <a href="https://example.com/?a=1&amp;b=2">CodeBuild #42</a>${duration}`);
+    }
+});
+
+test("sendNotification links the GitHub Actions run", async () => {
+    const env = { ...GITHUB_ENV, GITHUB_SERVER_URL: "https://github.example.com", GITHUB_RUN_ID: "1234567890" };
+    const link = `<a href="https://github.example.com/org/repo/actions/runs/1234567890">GitHub Actions`;
+    for (const [runNumber, label] of [["128", " #128"], [undefined, ""]]) {
+        const text = await sendAndCapture({ env: { ...env, GITHUB_RUN_NUMBER: runNumber } });
+        assert.equal(text.split("\n").at(-1), `${link}${label}</a>`);
+    }
+});
+
+test("sendNotification adds a Diff link when the previous commit is known and differs", async () => {
+    const prev = "1111111111111111111111111111111111111111";
+    const curr = "2222222222222222222222222222222222222222";
+    const githubDiff = `<a href="https://github.com/org/repo/compare/${prev}...${curr}">Diff</a>`;
+    const cases = [
+        { env: { ...GITHUB_ENV, GITHUB_SHA: curr, GITHUB_EVENT_BEFORE: prev }, line: githubDiff },
+        { env: { ...GITHUB_ENV, GITHUB_SHA: curr, GITHUB_EVENT_BEFORE: "0".repeat(40) }, line: "test commit" },
+        { env: { ...GITHUB_ENV, GITHUB_SHA: curr, GITHUB_EVENT_BEFORE: curr }, line: "test commit" },
+        {
+            env: { REPO_OWNER: "example-org", REPO_NAME: "site" },
+            files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_BUILD_NUMBER: "42", CODEBUILD_BUILD_URL: "https://example.com/42", CODEBUILD_GIT_COMMIT: curr, CODEBUILD_WEBHOOK_PREV_COMMIT: prev } },
+            line: `AWS <a href="https://example.com/42">CodeBuild #42</a> · <a href="https://github.com/example-org/site/compare/${prev}...${curr}">Diff</a>`,
+        },
+    ];
+    for (const { line, ...options } of cases) {
+        const text = await sendAndCapture(options);
+        assert.equal(text.split("\n").at(-1), line);
     }
 });
