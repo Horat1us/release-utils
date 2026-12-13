@@ -8,13 +8,17 @@
 
 ### Changed
 - `telegram-notify-deploy` lives in `notify/` with the entry `notify/index.mjs`; the generic secret redaction and HTTP timeout/retry helpers are in `utils/redact.mjs` and `utils/http.mjs`. Behaviour is unchanged.
+- `codebuild-export-git-env` is a Node.js script, `aws/codebuild/export-git-env.mjs`, and needs no `bash`, `sed` or `awk`. Its JSON output is unchanged, except on a detached `HEAD` and for `CODEBUILD_BUILD_URL` (see Fixed).
 
 ### Fixed
 - `docker-build-nginx` with `NGINX_BASE_PATH`: the fallback file (at the base path and as the SPA fallback for any route), `.html` files and `.json` files are sent with `Cache-Control: no-cache`, as in root-serve mode, so browsers no longer reuse an old entry page after a deploy. A `.json` request with a `?v=` query is cached for a year, also as in root-serve mode.
 - `telegram-notify-deploy`: the short hash is taken from the commit URL when it has a `/commit/<sha>` part, so the hash and its link always name the same commit. This changes the hash where an explicit `GIT_COMMIT_URL` named another commit than `GITHUB_SHA`, and in AWS CodeBuild where the build committed after checkout: the hash is now that of `CODEBUILD_RESOLVED_SOURCE_VERSION`, which the link and `Diff` already used, instead of the checkout's `HEAD`.
+- `codebuild-export-git-env`: on a detached `HEAD`, `CODEBUILD_GIT_BRANCH` is the branch of `CODEBUILD_WEBHOOK_HEAD_REF` when it is a `refs/heads/` ref, then the first local or `origin/*` branch containing `HEAD`, and never `HEAD` itself (from `origin/HEAD`).
+- `codebuild-export-git-env`: `CODEBUILD_BUILD_URL` takes the region from `AWS_REGION` when `AWS_DEFAULT_REGION` is unset, and is `""` instead of a broken `https://.console.aws.amazon.com/...` link when there is no region or `CODEBUILD_BUILD_ID`.
 
 ### Deprecated
 - `utils/send-notification.mjs` as a script path and as an import path still works and is removed in 6.0.0; run the `telegram-notify-deploy` bin or `notify/index.mjs`, and import `sendNotification` from `notify/index.mjs`, `collectSecrets` from `notify/config.mjs` and `toHashtag` from `notify/format.mjs`. `redactSecrets`, `createSafeHttpError`, `formatErrorForLog` and `withRetry` are in `utils/redact.mjs` and `utils/http.mjs`, where `secrets` is passed explicitly.
+- `aws/codebuild/export-git-env.sh` as a script path still works and is removed in 6.0.0; run the `codebuild-export-git-env` bin or `aws/codebuild/export-git-env.mjs`.
 
 ## [5.0.0] - 2026-12-13
 
