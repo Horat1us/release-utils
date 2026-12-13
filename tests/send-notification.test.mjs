@@ -160,6 +160,7 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
             assert.equal(receivedRequest.url, `/bot${FAKE_BOT_TOKEN}/sendMessage`);
             assert.equal(receivedRequest.body.chat_id, "-100123456");
             assert.equal(receivedRequest.body.parse_mode, "HTML");
+            assert.deepEqual(receivedRequest.body.link_preview_options, { is_disabled: true });
             assert.match(receivedRequest.body.text, /Project Horat1us\/release-utils/);
         }
     );
