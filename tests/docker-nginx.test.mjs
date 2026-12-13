@@ -82,6 +82,17 @@ test("docker/nginx/build.sh NGINX_BASE_PATH writes locations for the path withou
     assert.ok(!dockerfile.includes("/cabinet//"), dockerfile);
 });
 
+test("docker/nginx/build.sh NGINX_BASE_PATH revalidates the fallback file, HTML and unversioned JSON", () => {
+    const { result, dockerfile } = runNginxBuild({ args: ["dist", "app.txt"], env: { NGINX_BASE_PATH: "/cabinet" } });
+    const noCache = '\\n  add_header Cache-Control "no-cache";';
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.ok(dockerfile.includes(`try_files /app.txt =404;${noCache}`), dockerfile);
+    assert.ok(dockerfile.includes(`location = /cabinet/app.txt {\\n  alias /static/app.txt;${noCache}`), dockerfile);
+    assert.ok(dockerfile.includes(`location ~* ^/cabinet/(.+\\.html)$ {\\n  alias /static/$1;${noCache}`), dockerfile);
+    assert.ok(dockerfile.includes("location ~* ^/cabinet/(.+\\.json)$ {\\n  alias /static/$1;\\n  access_log off;\\n  add_header Cache-Control $json_cache_control;"), dockerfile);
+});
+
 test("docker/nginx/build.sh uses the digest-pinned base image unless NGINX_BASE_IMAGE is set", () => {
     for (const [env, image] of [[{}, DEFAULT_BASE_IMAGE], [{ NGINX_BASE_IMAGE: "example.org/nginx:test" }, "example.org/nginx:test"]]) {
         const { result, dockerfile } = runNginxBuild({ env });

@@ -10,6 +10,7 @@
 - `telegram-notify-deploy` lives in `notify/` with the entry `notify/index.mjs`; the generic secret redaction and HTTP timeout/retry helpers are in `utils/redact.mjs` and `utils/http.mjs`. Behaviour is unchanged.
 
 ### Fixed
+- `docker-build-nginx` with `NGINX_BASE_PATH`: the fallback file (at the base path and as the SPA fallback for any route), `.html` files and `.json` files are sent with `Cache-Control: no-cache`, as in root-serve mode, so browsers no longer reuse an old entry page after a deploy. A `.json` request with a `?v=` query is cached for a year, also as in root-serve mode.
 - `telegram-notify-deploy`: the short hash is taken from the commit URL when it has a `/commit/<sha>` part, so the hash and its link always name the same commit. This changes the hash where an explicit `GIT_COMMIT_URL` named another commit than `GITHUB_SHA`, and in AWS CodeBuild where the build committed after checkout: the hash is now that of `CODEBUILD_RESOLVED_SOURCE_VERSION`, which the link and `Diff` already used, instead of the checkout's `HEAD`.
 
 ### Deprecated
