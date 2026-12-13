@@ -58,9 +58,14 @@ const GITHUB_ENV = {
 };
 
 // Sends one notification to a mock Telegram/GitHub server and returns the message text.
-async function sendAndCapture({ env, args = [], files = {}, githubCommit, now }) {
+async function sendAndCapture(options) {
+    return (await sendAndCapturePayload(options)).text;
+}
+
+// Same, returning the whole sendMessage payload.
+async function sendAndCapturePayload({ env, args = [], files = {}, githubCommit, now }) {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
-    let text;
+    let payload;
     try {
         for (const [name, content] of Object.entries(files)) {
             fs.writeFileSync(path.join(cwd, name), JSON.stringify(content));
@@ -71,7 +76,7 @@ async function sendAndCapture({ env, args = [], files = {}, githubCommit, now })
                 req.on("data", (chunk) => { body += chunk; });
                 req.on("end", () => {
                     const isTelegram = req.url.startsWith("/bot");
-                    text = isTelegram ? JSON.parse(body).text : text;
+                    payload = isTelegram ? JSON.parse(body) : payload;
                     res.writeHead(200, { "Content-Type": "application/json" });
                     res.end(JSON.stringify(isTelegram ? { ok: true, result: {} } : githubCommit));
                 });
@@ -88,7 +93,7 @@ async function sendAndCapture({ env, args = [], files = {}, githubCommit, now })
     } finally {
         fs.rmSync(cwd, { recursive: true, force: true });
     }
-    return text;
+    return payload;
 }
 
 function captureWarnings() {
@@ -950,4 +955,42 @@ test("sendNotification adds a Diff link when the previous commit is known and di
         const text = await sendAndCapture(options);
         assert.equal(text.split("\n").at(-1), line);
     }
+});
+
+test("sendNotification sends silently by mode, outcome and environment", async () => {
+    // Columns: success on production, dev, test, staging, no environment; failure on dev. "S" = silent, "-" = loud.
+    const outcomes = [["0", "production"], ["0", "dev"], ["0", "test"], ["0", "staging"], ["0", undefined], ["1", "dev"]];
+    const cases = [
+        [[], "-SSS--"],
+        [["--silent=non-prod"], "-SSS--"],
+        [["--silent=never"], "------"], [["--silent=false"], "------"], [["--silent=0"], "------"],
+        [["--silent=on-success"], "SSSSS-"],
+        [["--silent"], "SSSSSS"], [["--silent=always"], "SSSSSS"], [["--silent=true"], "SSSSSS"], [["--silent=1"], "SSSSSS"],
+    ];
+    for (const [args, expected] of cases) {
+        for (const [i, [FAILURE, RELEASE_ENVIRONMENT]] of outcomes.entries()) {
+            const payload = await sendAndCapturePayload({ env: { ...GITHUB_ENV, FAILURE, RELEASE_ENVIRONMENT }, args });
+            assert.equal(payload.disable_notification, expected[i] === "S" ? true : undefined, `${args} ${FAILURE} ${RELEASE_ENVIRONMENT}`);
+        }
+    }
+});
+
+test("sendNotification takes the silent mode from --silent, then TELEGRAM_SILENT, never from env.json", async () => {
+    const env = { ...GITHUB_ENV, RELEASE_ENVIRONMENT: "production" };
+    const cases = [
+        { env: { ...env, TELEGRAM_SILENT: "always" }, silent: true },
+        { env: { ...env, TELEGRAM_SILENT: "always" }, args: ["--silent=never"], silent: undefined },
+        { env: {}, files: { "env.json": { ...AWS_ENV_JSON, RELEASE_ENVIRONMENT: "production", TELEGRAM_SILENT: "always" } }, silent: undefined },
+        { env: {}, files: { "env.json": { ...AWS_ENV_JSON, RELEASE_ENVIRONMENT: "staging" } }, silent: true },
+    ];
+    for (const { silent, ...options } of cases) {
+        assert.equal((await sendAndCapturePayload(options)).disable_notification, silent);
+    }
+});
+
+test("sendNotification rejects an invalid silent mode as a non-transient error", async () => {
+    await assert.rejects(
+        sendNotification({ env: { ...GITHUB_ENV, TELEGRAM_SILENT: "sometimes" }, argv: ["node", "telegram-notify-deploy"] }),
+        (error) => /Invalid silent mode "sometimes"/.test(error.message) && error.transient !== true
+    );
 });
