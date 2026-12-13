@@ -1,6 +1,6 @@
 # Changelog
 
-## [5.0.0] - 2026-12-12
+## [5.0.0] - 2026-12-13
 
 ### Breaking Changes
 - `codebuild-export-git-env` (`aws/codebuild/export-git-env.sh`): no longer dumps all of `process.env` to stdout. Output is now restricted to a strict fixed allowlist of non-secret Git, AWS CodeBuild, and release metadata variables:
@@ -14,9 +14,12 @@
   - New flags `--cluster`, `--task-family`, `--service`, `--region` (over the env variables; the region falls back to `AWS_REGION` and is omitted when unset) and `--image <uri>` (first container, no `imagedefinitions.json`). Unknown flags, empty flag values and missing values exit `1` before any `aws` call.
   - The `imagedefinitions.json` entry now updates the container with the same name, and the first container only when no name matches (4.x always updated the first).
   - The task definition reaches `register-task-definition` through a `0600` temp file (`--cli-input-json file://`) instead of the command line, and `deregisteredAt` / `deleteRequestedAt` are stripped too.
-- `aws-ecs-deploy`: an `imagedefinitions.json` with several entries is now applied in full, each entry to the container of the same name, where 4.x used only the first entry. An entry whose name matches no container, or that has no `imageUri`, is an error before anything is registered. A single-entry file still falls back to the first container.
+- `aws-ecs-deploy`: an `imagedefinitions.json` with several entries is now applied in full, each entry to the container of the same name, where 4.x used only the first entry. An entry whose name matches no container, or that has no `imageUri`, is an error before anything is registered.
 - `telegram-notify-deploy`: successful deploys to `dev`, `test` and `staging` are now sent silently (Telegram `disable_notification`, no sound). Production, deploys without an environment and every failure stay loud. Use `--silent=never` or `TELEGRAM_SILENT=never` to keep every message loud.
 - Node.js 22 or later is required: `package.json` declares `"engines": { "node": ">=22" }`, and CI tests Node.js 22, 24 and 26. Node.js 18 and 20 are end-of-life. `npm` only warns (`EBADENGINE`) on an older Node.js unless `engine-strict` is set.
+- `docker-start-nginx` and `docker-stop-nginx` are removed (see Removed).
+- `docker-build-nginx`: a `FALLBACK_FILE` or `NGINX_BASE_PATH` with characters other than `A-Z a-z 0-9 . _ / -` exits `1` (see Security).
+- `telegram-notify-deploy` no longer reads `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` by default; set `NODE_USE_ENV_PROXY=1` (Node.js 22.21.0+ or 24.0.0+) to use them (see Removed).
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -35,7 +38,7 @@
 - `telegram-notify-deploy`: in GitHub Actions (`GITHUB_ACTIONS=true`), unset `GIT_COMMIT_MESSAGE`, `GIT_COMMIT_AUTHOR` and `GITHUB_SHA` are read from the local git checkout (`GITHUB_SHA`, else `HEAD`) and `GIT_COMMIT_URL` is derived from `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` and the SHA, so workflows no longer need a step that exports them. Explicit values win; when git or the commit is unavailable the message is sent without them.
 
 ### Security
-- `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
+- `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `TELEGRAM_BOT_API_KEY` / `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests: errors are rebuilt as plain `Error` instances that keep only the HTTP status and the API's error description, or the network error code and message (no URL, headers or `cause`), with secrets redacted, and the top-level error handler redacts secrets too.
 - `docker-build` (`docker/build.sh`): remove bash xtrace (`-x`) and export/pass `DOCKER_BUILD_ARGS` by name (`--build-arg "$ARG"`) so build-arg values are not exposed in command-line arguments or build logs.
 - `aws-ecs-deploy` (`aws/ecs/deploy.mjs`): never prints the task definition JSON or container `environment` values, and passes the task definition through a `0600` temp file instead of the command line.
 - `docker-build-nginx` (`docker/nginx/build.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
