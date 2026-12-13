@@ -204,6 +204,7 @@ const ENVIRONMENTS = {
 const SILENT_MODES = ['non-prod', 'never', 'on-success', 'always'];
 const SILENT_ALIASES = { 'false': 'never', '0': 'never', 'true': 'always', '1': 'always' };
 const NON_PRODUCTION = ['dev', 'test', 'staging'];
+const URL_STYLES = ['link', 'button'];
 
 // Telegram `disable_notification`: the message arrives without sound. Failures stay loud unless `always`.
 const isSilent = (mode, isSucceed, environment) => mode === 'always'
@@ -225,6 +226,12 @@ const parseArguments = (argv = process.argv) => {
         }
         if (arg.startsWith('--project=')) {
             parsed.project = arg.split('=')[1];
+        }
+        if (arg.startsWith('--url=')) {
+            parsed.url = arg.slice('--url='.length);
+        }
+        if (arg.startsWith('--url-style=')) {
+            parsed.urlStyle = arg.split('=')[1];
         }
         if (arg === '--silent' || arg.startsWith('--silent=')) {
             parsed.silent = arg.split('=')[1] ?? 'always';
@@ -313,6 +320,23 @@ export const sendNotification = async ({
         return resolvedEnv;
     };
 
+    // The release URL as `link` or `button`, from env.json, then the flag, then the variable.
+    const resolveReleaseUrl = (fromEnvJson = {}) => {
+        const url = fromEnvJson.RELEASE_URL || args.url || env.RELEASE_URL;
+        const style = fromEnvJson.RELEASE_URL_STYLE || args.urlStyle || env.RELEASE_URL_STYLE || 'link';
+        if (!URL_STYLES.includes(style)) {
+            throw new Error(`Error: Invalid release URL style "${style}". Valid styles: ${URL_STYLES.join(', ')}`);
+        }
+        let protocol;
+        try {
+            protocol = url && new URL(url).protocol;
+        } catch {}
+        if (url && protocol !== 'http:' && protocol !== 'https:') {
+            throw new Error('Error: Invalid release URL: use an http:// or https:// URL');
+        }
+        return url ? { url, style } : undefined;
+    };
+
     const getVariables = async () => {
         const environment = await fs.promises.readFile(path.resolve(cwd, "./env.json"), "utf8");
 
@@ -341,7 +365,7 @@ export const sendNotification = async ({
         );
     }
 
-    async function sendMessage({ message, silent }) {
+    async function sendMessage({ message, silent, replyMarkup }) {
         const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
         const data = await withRetry("Telegram sendMessage", () => requestJson(url, {
@@ -353,6 +377,7 @@ export const sendNotification = async ({
                 "text": message,
                 "link_preview_options": { "is_disabled": true },
                 "disable_notification": silent || undefined,
+                "reply_markup": replyMarkup,
             }),
         }), { sleep, secrets });
 
@@ -404,8 +429,9 @@ export const sendNotification = async ({
      * @param {Object<string, string>} [variables]
      * @param {string} [releaseType]
      * @param {string} [environment]
+     * @param {{ url: string, style: string }} [releaseUrl]
      */
-    async function getMessage(source, variables, releaseType, environment) {
+    async function getMessage(source, variables, releaseType, environment, releaseUrl) {
         let project,
             isSucceed,
             commitId,
@@ -545,6 +571,9 @@ export const sendNotification = async ({
         if (repoUrl && headCommit && prevCommit && !/^0+$/.test(prevCommit) && prevCommit !== headCommit) {
             ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
         }
+        if (releaseUrl?.style === 'link') {
+            ciLine.push(`<a href="${escapeHtml(releaseUrl.url)}">Open</a>`);
+        }
 
         const message = [
             header,
@@ -554,7 +583,10 @@ export const sendNotification = async ({
             body && `<blockquote expandable>${escapeHtml(body)}</blockquote>`,
             ciLine.join(" · "),
         ].filter(Boolean).join("\n");
-        return { message, silent: isSilent(silentMode, isSucceed, environment) };
+        const replyMarkup = releaseUrl?.style === 'button'
+            ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
+            : undefined;
+        return { message, silent: isSilent(silentMode, isSucceed, environment), replyMarkup };
     }
 
     if (env.GIT_COMMIT_MESSAGE
@@ -562,12 +594,12 @@ export const sendNotification = async ({
         && env.GIT_COMMIT_URL
         && env.GITHUB_REPOSITORY) {
 
-        const message = await getMessage("github", undefined, resolveReleaseType(), resolveEnvironment());
+        const message = await getMessage("github", undefined, resolveReleaseType(), resolveEnvironment(), resolveReleaseUrl());
         return await sendMessage(message);
     }
 
     const variables = await getVariables();
-    const message = await getMessage("aws", variables, resolveReleaseType(variables.RELEASE_TYPE), resolveEnvironment(variables.RELEASE_ENVIRONMENT));
+    const message = await getMessage("aws", variables, resolveReleaseType(variables.RELEASE_TYPE), resolveEnvironment(variables.RELEASE_ENVIRONMENT), resolveReleaseUrl(variables));
     return await sendMessage(message);
 }
 
