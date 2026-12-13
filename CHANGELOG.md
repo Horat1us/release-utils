@@ -15,6 +15,7 @@
   - The `imagedefinitions.json` entry now updates the container with the same name, and the first container only when no name matches (4.x always updated the first).
   - The task definition reaches `register-task-definition` through a `0600` temp file (`--cli-input-json file://`) instead of the command line, and `deregisteredAt` / `deleteRequestedAt` are stripped too.
 - `aws-ecs-deploy`: an `imagedefinitions.json` with several entries is now applied in full, each entry to the container of the same name, where 4.x used only the first entry. An entry whose name matches no container, or that has no `imageUri`, is an error before anything is registered. A single-entry file still falls back to the first container.
+- `telegram-notify-deploy`: successful deploys to `dev`, `test` and `staging` are now sent silently (Telegram `disable_notification`, no sound). Production, deploys without an environment and every failure stay loud. Use `--silent=never` or `TELEGRAM_SILENT=never` to keep every message loud.
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -26,6 +27,7 @@
 - `aws-ecs-deploy`: `--container <name>=<uri>` and `--replace-image <repo>=<uri>` (both repeatable) update containers by name or by image repository, and `--image-definitions <path>` applies an `imagedefinitions.json` with several entries, matched by container name. Combined options apply in a fixed order: the definitions file, `--image`, `--container`, `--replace-image`.
 - `aws-ecs-deploy`: `--dry-run` prints the image changes without registering anything, `--force-new-deployment` is passed to `update-service`, and `--wait` waits with `aws ecs wait services-stable`.
 - `telegram-notify-deploy`: the branch on line 3, the git tag as the version when there is no `META_VERSION`, the build duration on the CodeBuild link, a `GitHub Actions #<run number>` link to the workflow run, and a `Diff` compare link when the previous commit is known (`CODEBUILD_WEBHOOK_PREV_COMMIT`, or `GITHUB_EVENT_BEFORE` set by the workflow to `${{ github.event.before }}`). The trailing period after the CodeBuild link is gone.
+- `telegram-notify-deploy`: `--silent[=<mode>]` / `TELEGRAM_SILENT` choose which messages are silent: `non-prod` (default), `never` (`false`, `0`), `on-success`, `always` (`true`, `1`, bare `--silent`). The flag wins over the variable; `env.json` is not read. An invalid mode exits non-zero.
 
 ### Security
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.

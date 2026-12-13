@@ -201,6 +201,14 @@ const ENVIRONMENTS = {
     'production': { emoji: '🚀' }
 };
 
+const SILENT_MODES = ['non-prod', 'never', 'on-success', 'always'];
+const SILENT_ALIASES = { 'false': 'never', '0': 'never', 'true': 'always', '1': 'always' };
+const NON_PRODUCTION = ['dev', 'test', 'staging'];
+
+// Telegram `disable_notification`: the message arrives without sound. Failures stay loud unless `always`.
+const isSilent = (mode, isSucceed, environment) => mode === 'always'
+    || (isSucceed && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
+
 const parseArguments = (argv = process.argv) => {
     const args = argv.slice(2);
     const parsed = {};
@@ -217,6 +225,9 @@ const parseArguments = (argv = process.argv) => {
         }
         if (arg.startsWith('--project=')) {
             parsed.project = arg.split('=')[1];
+        }
+        if (arg === '--silent' || arg.startsWith('--silent=')) {
+            parsed.silent = arg.split('=')[1] ?? 'always';
         }
     }
     
@@ -275,6 +286,13 @@ export const sendNotification = async ({
     const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY");
     const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", "CHAT_ID");
 
+    // CLI, then the process environment (never env.json), then `non-prod`. An empty value counts as unset.
+    const silentValue = args.silent || (env.TELEGRAM_SILENT || "").trim() || "non-prod";
+    const silentMode = SILENT_ALIASES[silentValue] || silentValue;
+    if (!SILENT_MODES.includes(silentMode)) {
+        throw new Error(`Error: Invalid silent mode "${silentValue}". Valid modes: ${SILENT_MODES.join(', ')}, true, false, 1, 0`);
+    }
+
     const validTypesList = Object.keys(RELEASE_TYPES).join('|');
 
     const resolveReleaseType = (fromEnvJson) => {
@@ -323,7 +341,7 @@ export const sendNotification = async ({
         );
     }
 
-    async function sendMessage(message) {
+    async function sendMessage({ message, silent }) {
         const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
         const data = await withRetry("Telegram sendMessage", () => requestJson(url, {
@@ -334,6 +352,7 @@ export const sendNotification = async ({
                 "parse_mode": "HTML",
                 "text": message,
                 "link_preview_options": { "is_disabled": true },
+                "disable_notification": silent || undefined,
             }),
         }), { sleep, secrets });
 
@@ -527,7 +546,7 @@ export const sendNotification = async ({
             ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
         }
 
-        return [
+        const message = [
             header,
             facets.join(" · "),
             commitLine.join(" · "),
@@ -535,6 +554,7 @@ export const sendNotification = async ({
             body && `<blockquote expandable>${escapeHtml(body)}</blockquote>`,
             ciLine.join(" · "),
         ].filter(Boolean).join("\n");
+        return { message, silent: isSilent(silentMode, isSucceed, environment) };
     }
 
     if (env.GIT_COMMIT_MESSAGE
