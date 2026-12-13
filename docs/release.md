@@ -11,7 +11,7 @@ release <type> [message...]
 ./release.mjs <type> [message...]
 ```
 
-**Requirements:** `node` (>= 18), `git`.
+**Requirements:** Node.js 22 or later, `git`.
 
 ## Arguments
 

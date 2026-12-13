@@ -13,7 +13,7 @@ aws-ecs-deploy [--cluster <name>] [--task-family <name>] [--service <name>] [--r
 ./aws/ecs/deploy.mjs [options]
 ```
 
-**Requirements:** Node.js `>= 18.3`, and the `aws` CLI configured with credentials granting `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, `ecs:UpdateService` (plus `ecs:DescribeServices` for `--wait`), and `iam:PassRole` on the task definition's `taskRoleArn` and `executionRoleArn` (when configured).
+**Requirements:** Node.js 22 or later, and the `aws` CLI configured with credentials granting `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, `ecs:UpdateService` (plus `ecs:DescribeServices` for `--wait`), and `iam:PassRole` on the task definition's `taskRoleArn` and `executionRoleArn` (when configured).
 
 ## Options
 

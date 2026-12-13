@@ -11,7 +11,7 @@ telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<ta
 ./utils/send-notification.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]] [--dry-run]
 ```
 
-**Requirements:** Node.js `>= 18`.
+**Requirements:** Node.js 22 or later.
 
 ## Modes
 

@@ -4,7 +4,7 @@ CLI utilities for building Docker images, deploying to AWS ECS, exporting AWS Co
 
 ## Requirements
 
-- **Node.js** `>= 18`
+- **Node.js** 22 or later
 - Module-specific CLI tools (only needed for the corresponding commands): `bash`, `docker`, `aws` (AWS CLI), `jq`, `git`
 
 ## Installation
