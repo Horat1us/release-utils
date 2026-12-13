@@ -8,6 +8,7 @@
   - Passed through when present: `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME`, `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER`, `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`
   - Builds that previously relied on arbitrary custom environment variables being copied into `env.json` must pass them explicitly via other means.
 - `telegram-notify-deploy`: exits `0` with a warning when the notification fails only because of transient network/server errors after retries, so a finished deploy no longer fails the build. Configuration errors (Telegram HTTP 4xx, `ok: false`, bad arguments, missing `env.json`) still exit non-zero. A failed GitHub commit lookup, including HTTP 4xx, is only a warning.
+- `release`: the script is now `release.mjs` (was `release.js`). Breaking for anyone who runs the file by path; the `release` bin name is unchanged.
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -21,7 +22,7 @@
 
 ### Changed
 - `telegram-notify-deploy`: messages are sent with link previews disabled (`link_preview_options: { is_disabled: true }`), so commit and CodeBuild links no longer add a preview card.
-- `package.json` gets a `files` allowlist (`release.js`, `utils/`, `aws/`, `docker/`), so the npm package ships only the bin scripts and their modules plus `package.json`, `README.md` and `LICENSE`; `tests/`, `.github/` and `CHANGELOG.md` are no longer published.
+- `package.json` gets a `files` allowlist (`release.mjs`, `utils/`, `aws/`, `docker/`), so the npm package ships only the bin scripts and their modules plus `package.json`, `README.md` and `LICENSE`; `tests/`, `.github/` and `CHANGELOG.md` are no longer published.
 - Repository moved to [horat1us-oss/release-utils](https://github.com/horat1us-oss/release-utils); `package.json` `repository`, `bugs` and `homepage` point there. The npm package name is unchanged.
 
 ### Removed
@@ -40,6 +41,9 @@
   ```
 
 ### Fixed
+- `release` runs again on Node.js 18 and later: a plain `#!/usr/bin/env node` shebang and `.mjs` extensions on relative imports (it failed with `ERR_MODULE_NOT_FOUND`).
+- `release` (`utils/git.mjs`): git runs through `execFileSync` without a shell, so a commit message with `'`, `$VAR` or `$(...)` is committed literally instead of breaking or being executed; a repository without tags gives the "No file or git tag to update!" error instead of a git failure.
+- `release`: `meta.json` / `package.json` keep a trailing newline, and exit codes are `1`, `2`, `3` instead of `-1`, `-2`, `-3` (`255`, `254`, `253`).
 - `aws-ecs-deploy` (`aws/ecs/deploy.sh`): validate `imagedefinitions.json` before calling AWS ECS and let `set -e` fail directly on `aws ecs describe-task-definition` / `register-task-definition` errors.
 
 ## [4.12.0] - 2026-04-16
