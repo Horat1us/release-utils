@@ -67,7 +67,7 @@ A silent message is sent with the Bot API's `disable_notification: true` ([`send
 | Mode | Silent when |
 | --- | --- |
 | `non-prod` (default) | The deploy succeeded and the environment is `dev`, `test` or `staging`. Production, no environment and every failure stay loud. |
-| `never` (`false`, `0`) | Never: the behaviour before 5.0.0. |
+| `never` (`false`, `0`) | Never: every message makes a sound. |
 | `on-success` | The deploy succeeded, in any environment. |
 | `always` (`true`, `1`, bare `--silent`) | Always, failures included. |
 
