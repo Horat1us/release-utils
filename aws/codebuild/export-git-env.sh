@@ -61,6 +61,8 @@ const ALLOWED_KEYS = [
   "AWS_REGION",
   "RELEASE_TYPE",
   "RELEASE_ENVIRONMENT",
+  "RELEASE_TAGS",
+  "RELEASE_PROJECT",
 ];
 const output = {};
 for (const key of ALLOWED_KEYS) {
