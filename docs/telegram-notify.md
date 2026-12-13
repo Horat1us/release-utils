@@ -5,10 +5,10 @@ Sends HTML-formatted deployment status notifications to a Telegram chat from AWS
 ## Usage
 
 ```bash
-telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]]
+telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]] [--dry-run]
 
 # Direct script path
-./utils/send-notification.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]]
+./utils/send-notification.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]] [--dry-run]
 ```
 
 **Requirements:** Node.js `>= 18`.
@@ -51,7 +51,7 @@ AWS CodeBuild #42 (2m 14s) · Diff · Open
 
 ## CLI Flags
 
-Flags require `=` syntax (space-separated values are ignored); only `--silent` may stand alone.
+Flags require `=` syntax (space-separated values are ignored); only `--silent` and `--dry-run` may stand alone.
 
 | Flag | Required | Valid Values | Rendered Output |
 | --- | --- | --- | --- |
@@ -62,6 +62,7 @@ Flags require `=` syntax (space-separated values are ignored); only `--silent` m
 | `--url=<url>` | No | An `http://` or `https://` URL | An `Open` link or button (see [Release URL](#release-url)) |
 | `--url-style=<style>` | No | `link` (default), `button` | How the release URL is shown |
 | `--silent[=<mode>]` | No | `non-prod`, `never`, `on-success`, `always` (see [Silent notifications](#silent-notifications)) | No sound for the matching messages |
+| `--dry-run` | No | — | Nothing is sent: prints the `sendMessage` payload instead (see [Dry run](#dry-run)) |
 
 ## Silent notifications
 
@@ -87,14 +88,18 @@ The deployed site, preview or release page, from `--url` / `RELEASE_URL`, shown 
 
 Without a URL, neither is added. A URL that is not `http://` or `https://`, or a style other than `link` or `button`, fails as a configuration error before anything is sent; the style is checked even when there is no URL.
 
+## Dry run
+
+`--dry-run` (a flag only, with no value and no variable) reads and validates everything as usual and builds the same `sendMessage` payload, then prints it to stdout as pretty JSON, with secrets redacted, instead of sending it, and exits `0`. An invalid configuration still exits non-zero. `TELEGRAM_BOT_API_KEY` is not required; without `TELEGRAM_CHAT_ID`, the payload has no `chat_id`. In AWS CodeBuild mode the optional GitHub commit lookup still runs, so the payload matches a real run; leave `GITHUB_AUTH_TOKEN` unset to skip it.
+
 ## Environment Variables
 
 ### Common
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `TELEGRAM_BOT_API_KEY` | Yes | — | Telegram bot token (`<id>:<secret>`). Leading/trailing whitespace is trimmed. |
-| `TELEGRAM_CHAT_ID` | Yes | — | Target Telegram chat or channel ID. Leading/trailing whitespace is trimmed. |
+| `TELEGRAM_BOT_API_KEY` | Yes, except with `--dry-run` | — | Telegram bot token (`<id>:<secret>`). Leading/trailing whitespace is trimmed. |
+| `TELEGRAM_CHAT_ID` | Yes, except with `--dry-run` | — | Target Telegram chat or channel ID. Leading/trailing whitespace is trimmed. |
 | `RELEASE_TYPE` | No | — | Fallback release type if not set in `env.json` or `--release-type=`. |
 | `RELEASE_ENVIRONMENT` | No | — | Fallback environment if not set in `env.json` or `--environment=`. |
 | `RELEASE_TAGS` | No | — | Fallback custom tags if not set in `env.json` or `--tags=`. |
@@ -144,13 +149,21 @@ When all three variables below are set alongside `CODEBUILD_RESOLVED_SOURCE_VERS
 - **HTTP timeout:** 10 s per request (`ETIMEDOUT` on expiry).
 - **Retries & backoff:** Both Telegram `sendMessage` and GitHub `getCommitInfo` retry up to 3 attempts total on transient network errors (`ECONNRESET`, `ECONNABORTED`, `ETIMEDOUT`, `ECONNREFUSED`, `EAI_AGAIN`, `ENOTFOUND`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_BODY_TIMEOUT`), HTTP `429`, and HTTP `5xx`. Backoff delays are `1s` then `3s`. When a response specifies Telegram `parameters.retry_after` or a `Retry-After` header, that delay is used instead; if it exceeds `30s`, retries stop immediately and the error is treated as transient. Non-`429` HTTP `4xx` responses are not retried.
 - **Exit codes:**
-  - `0` — Message delivered, **or** Telegram delivery failed with a transient error after retries (logs a warning so temporary Telegram outages do not fail builds).
-  - `255` (`process.exit(-1)`) — Configuration or non-transient error: missing `TELEGRAM_BOT_API_KEY` or `TELEGRAM_CHAT_ID` (and their deprecated fallbacks), invalid `--release-type`, `--environment`, silent mode, release URL or URL style, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
+  - `0` — Message delivered (or printed by `--dry-run`), **or** Telegram delivery failed with a transient error after retries (logs a warning so temporary Telegram outages do not fail builds).
+  - `255` (`process.exit(-1)`) — Configuration or non-transient error: missing `TELEGRAM_BOT_API_KEY` or `TELEGRAM_CHAT_ID` (and their deprecated fallbacks) without `--dry-run`, invalid `--release-type`, `--environment`, silent mode, release URL or URL style, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
 - **GitHub lookup fallback:** In AWS CodeBuild mode, if the optional GitHub commit lookup throws, a warning is logged; if it succeeds without both `author.name` and `message`, it falls back silently. In either case, the script falls back to `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` from `./env.json` only when both are set (otherwise whatever the lookup returned is shown, and a missing author or commit text is left out).
-- **Secret redaction:** `TELEGRAM_BOT_API_KEY` and the deprecated `BOT_API_KEY`, both when set (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings and error logs. Raw `fetch` error internals are stripped.
+- **Secret redaction:** `TELEGRAM_BOT_API_KEY` and the deprecated `BOT_API_KEY`, both when set (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings, error logs and `--dry-run` output. Raw `fetch` error internals are stripped.
 - **HTML formatting & truncation:** Messages use Telegram `parse_mode: "HTML"` with link previews disabled (`link_preview_options: { is_disabled: true }`). Project name, version, branch, commit author, commit message and every URL and value in a link are HTML-escaped. Commit messages over 3000 characters are truncated to 2999 characters + `…` (preserving UTF-16 surrogate pairs) before they are split into the subject and the quoted rest.
 
 ## Examples
+
+### Local preview (`--dry-run`)
+
+```bash
+GIT_COMMIT_MESSAGE="feat: new checkout" GIT_COMMIT_AUTHOR="Jane Doe" \
+GIT_COMMIT_URL="https://github.com/org/repo/commit/a1b2c3d" GITHUB_REPOSITORY="org/repo" \
+  telegram-notify-deploy --dry-run --release-type=web --environment=staging --url=https://staging.example.com
+```
 
 ### AWS CodeBuild (`buildspec.yml`)
 
