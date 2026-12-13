@@ -14,6 +14,7 @@
   - New flags `--cluster`, `--task-family`, `--service`, `--region` (over the env variables; the region falls back to `AWS_REGION` and is omitted when unset) and `--image <uri>` (first container, no `imagedefinitions.json`). Unknown flags, empty flag values and missing values exit `1` before any `aws` call.
   - The `imagedefinitions.json` entry now updates the container with the same name, and the first container only when no name matches (4.x always updated the first).
   - The task definition reaches `register-task-definition` through a `0600` temp file (`--cli-input-json file://`) instead of the command line, and `deregisteredAt` / `deleteRequestedAt` are stripped too.
+- `aws-ecs-deploy`: an `imagedefinitions.json` with several entries is now applied in full, each entry to the container of the same name, where 4.x used only the first entry. An entry whose name matches no container, or that has no `imageUri`, is an error before anything is registered. A single-entry file still falls back to the first container.
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
@@ -22,6 +23,8 @@
 - `docker-build-nginx`: `CONTAINER_NAME` (default `nginx`), `NGINX_BASE_IMAGE` (overrides the digest-pinned base image) and `NGINX_STATIC_CONF` (installs your own file as `/etc/nginx/static.conf`, through a BuildKit named build context, without writing into your directories).
 - `docker-build` and `docker-build-nginx`: when `DOCKER_LOGIN` and `DOCKER_PASSWORD` are both set, log in to Docker Hub with `--password-stdin` before the build.
 - `telegram-notify-deploy`: `--tags=<tag,...>` / `RELEASE_TAGS` add custom hashtags (comma- or space-separated, deduplicated), and `--project=<name>` / `RELEASE_PROJECT` replace the CI project name. Both read `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_TAGS` and `RELEASE_PROJECT` through to `env.json`.
+- `aws-ecs-deploy`: `--container <name>=<uri>` and `--replace-image <repo>=<uri>` (both repeatable) update containers by name or by image repository, and `--image-definitions <path>` applies an `imagedefinitions.json` with several entries, matched by container name. Combined options apply in a fixed order: the definitions file, `--image`, `--container`, `--replace-image`.
+- `aws-ecs-deploy`: `--dry-run` prints the image changes without registering anything, `--force-new-deployment` is passed to `update-service`, and `--wait` waits with `aws ecs wait services-stable`.
 - `telegram-notify-deploy`: the branch on line 3, the git tag as the version when there is no `META_VERSION`, the build duration on the CodeBuild link, a `GitHub Actions #<run number>` link to the workflow run, and a `Diff` compare link when the previous commit is known (`CODEBUILD_WEBHOOK_PREV_COMMIT`, or `GITHUB_EVENT_BEFORE` set by the workflow to `${{ github.event.before }}`). The trailing period after the CodeBuild link is gone.
 
 ### Security

@@ -8,12 +8,19 @@ import { parseArgs } from "node:util";
 
 const USAGE = `Usage: aws-ecs-deploy [options]
 
-  --cluster <name>      ECS cluster (default: ECS_CLUSTER)
-  --task-family <name>  Task definition family (default: ECS_TASK_FAMILY)
-  --service <name>      ECS service (default: ECS_SERVICE_NAME)
-  --region <region>     AWS region (default: AWS_DEFAULT_REGION, then AWS_REGION; omitted when unset)
-  --image <uri>         Image for the first container, instead of ./imagedefinitions.json
-  -h, --help            Show this help
+  --cluster <name>              ECS cluster (default: ECS_CLUSTER)
+  --task-family <name>          Task definition family (default: ECS_TASK_FAMILY)
+  --service <name>              ECS service (default: ECS_SERVICE_NAME)
+  --region <region>             AWS region (default: AWS_DEFAULT_REGION, then AWS_REGION; omitted when unset)
+  --image <uri>                 Image for the first container
+  --container <name>=<uri>      Image for the container of that name (repeatable)
+  --replace-image <repo>=<uri>  Image for every container running that repository (repeatable)
+  --image-definitions <path>    imagedefinitions.json to apply (default: ./imagedefinitions.json,
+                                read only when no other image option is given)
+  --dry-run                     Print the image changes; register and update nothing
+  --force-new-deployment        Pass --force-new-deployment to update-service
+  --wait                        Wait until the service is stable after the update
+  -h, --help                    Show this help
 `;
 
 // Fields describe-task-definition returns that register-task-definition does not accept.
@@ -31,6 +38,12 @@ function parseOptions(args, env) {
             service: { type: "string" },
             region: { type: "string" },
             image: { type: "string" },
+            container: { type: "string", multiple: true },
+            "replace-image": { type: "string", multiple: true },
+            "image-definitions": { type: "string" },
+            "dry-run": { type: "boolean" },
+            "force-new-deployment": { type: "boolean" },
+            wait: { type: "boolean" },
             help: { type: "boolean", short: "h" },
         },
     });
@@ -39,6 +52,14 @@ function parseOptions(args, env) {
     if (empty) {
         throw new Error(`--${empty} needs a non-empty value`);
     }
+    // Splits each `<key>=<uri>` on the first "=".
+    const pairs = (flag, key) => (values[flag] ?? []).map((value) => {
+        const at = value.indexOf("=");
+        if (at < 1 || at === value.length - 1) {
+            throw new Error(`--${flag} needs a <${key}>=<uri> value`);
+        }
+        return [value.slice(0, at), value.slice(at + 1)];
+    });
     return {
         help: values.help,
         cluster: values.cluster || env.ECS_CLUSTER,
@@ -46,6 +67,12 @@ function parseOptions(args, env) {
         service: values.service || env.ECS_SERVICE_NAME,
         region: values.region || env.AWS_DEFAULT_REGION || env.AWS_REGION,
         image: values.image,
+        containers: pairs("container", "name"),
+        replaceImages: pairs("replace-image", "repo"),
+        imageDefinitions: values["image-definitions"],
+        dryRun: values["dry-run"],
+        forceNewDeployment: values["force-new-deployment"],
+        wait: values.wait,
     };
 }
 
@@ -61,26 +88,48 @@ function validateTarget(options) {
     }
 }
 
-// Each update sets one container's image: the one named `name`, or the first container.
+// Updates in the order they apply: imagedefinitions.json, --image, --container, --replace-image.
 function imageUpdates(options) {
-    if (options.image) {
-        return [{ image: options.image }];
+    const updates = [];
+    const imageFlags = options.image || options.containers.length || options.replaceImages.length;
+    if (options.imageDefinitions || !imageFlags) {
+        updates.push(...definitionUpdates(options.imageDefinitions ?? "imagedefinitions.json"));
     }
-    let entry;
+    if (options.image) {
+        updates.push({ first: true, image: options.image });
+    }
+    updates.push(...options.containers.map(([name, image]) => ({ name, image })));
+    updates.push(...options.replaceImages.map(([repo, image]) => ({ repo, image })));
+    return updates;
+}
+
+function definitionUpdates(file) {
+    let entries;
     try {
-        [entry] = JSON.parse(fs.readFileSync("imagedefinitions.json", "utf8"));
+        entries = JSON.parse(fs.readFileSync(file, "utf8"));
     } catch {
         // Fall through to the error below.
     }
-    if (typeof entry?.imageUri !== "string" || !entry.imageUri) {
-        throw new Error("imagedefinitions.json missing or has no imageUri");
+    if (!Array.isArray(entries) || !entries.length || entries.some((entry) => typeof entry?.imageUri !== "string" || !entry.imageUri)) {
+        throw new Error(`${file} missing or has no imageUri`);
     }
-    return [{ name: entry.name, image: entry.imageUri }];
+    // A single entry falls back to the first container when no name matches; several entries must each match one.
+    return entries.map(({ name, imageUri }) => ({ name, image: imageUri, fallback: entries.length === 1 }));
 }
 
 function applyImageUpdates(containers, updates) {
-    for (const { name, image } of updates) {
-        const container = (name !== undefined && containers.find((c) => c.name === name)) || containers[0];
+    for (const { first, name, repo, image, fallback } of updates) {
+        if (repo !== undefined) {
+            // The repository name, after a registry or path, before a tag or digest; no match is a no-op.
+            const escaped = repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const pattern = new RegExp(`(^|/)${escaped}(:|@|$)`);
+            containers.filter((c) => pattern.test(c.image)).forEach((c) => { c.image = image; });
+            continue;
+        }
+        const container = first ? containers[0] : containers.find((c) => c.name === name) ?? (fallback ? containers[0] : undefined);
+        if (!container) {
+            throw new Error(`No container named "${name}"; containers: ${containers.map((c) => c.name).join(", ")}`);
+        }
         container.image = image;
     }
 }
@@ -127,7 +176,16 @@ function main() {
     if (!Array.isArray(taskDefinition?.containerDefinitions) || !taskDefinition.containerDefinitions.length) {
         throw new Error(`Task definition ${taskFamily} has no containerDefinitions`);
     }
+    const images = taskDefinition.containerDefinitions.map((c) => c.image);
     applyImageUpdates(taskDefinition.containerDefinitions, updates);
+    if (options.dryRun) {
+        taskDefinition.containerDefinitions.forEach(({ name, image }, i) => {
+            if (image !== images[i]) {
+                console.log(`${name}: ${images[i]} -> ${image}`);
+            }
+        });
+        return;
+    }
     for (const field of READ_ONLY_FIELDS) {
         delete taskDefinition[field];
     }
@@ -138,7 +196,13 @@ function main() {
     }
 
     console.log(`Updating ECS service ${service} in cluster ${cluster} to ${taskFamily}:${revision}`);
-    aws(["update-service", "--cluster", cluster, "--service", service, "--task-definition", `${taskFamily}:${revision}`], region, "inherit");
+    aws([
+        "update-service", "--cluster", cluster, "--service", service, "--task-definition", `${taskFamily}:${revision}`,
+        ...(options.forceNewDeployment ? ["--force-new-deployment"] : []),
+    ], region, "inherit");
+    if (options.wait) {
+        aws(["wait", "services-stable", "--cluster", cluster, "--services", service], region, "inherit");
+    }
 }
 
 try {

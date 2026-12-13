@@ -120,6 +120,7 @@ test("aws-ecs-deploy validates its input before calling aws", () => {
     const cases = [
         { env: noCluster, status: 1, stderr: /Missing required option: --cluster \(ECS_CLUSTER\)/ },
         { args: ["--service", ""], status: 1, stderr: /--service needs a non-empty value/ },
+        { args: ["--container", "app="], status: 1, stderr: /--container needs a <name>=<uri> value/ },
         { args: ["--bogus"], status: 1, stderr: /Unknown option '--bogus'/ },
         { args: ["--help"], status: 0, stdout: /^Usage: aws-ecs-deploy/ },
     ];
@@ -146,4 +147,83 @@ test("aws-ecs-deploy passes the task definition in a 0600 temp file and removes 
             assert.ok(!output.includes(secret), `Secret leaked: ${output}`);
         }
     }
+});
+
+test("aws-ecs-deploy --container sets the container of that name and fails on an unknown one", () => {
+    const { result, registered } = deploy({ args: ["--container", `web=${IMAGE}`] });
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.deepEqual(JSON.parse(registered).containerDefinitions.map((c) => c.image), ["app:1", IMAGE]);
+
+    const unknown = deploy({ args: ["--container", `nginx=${IMAGE}`] });
+    assert.equal(unknown.result.status, 1);
+    assert.match(unknown.result.stderr, /No container named "nginx"; containers: app, web/);
+    assert.equal(unknown.calls.length, 1, "only describe-task-definition");
+    assert.equal(unknown.registered, "");
+});
+
+test("aws-ecs-deploy --replace-image updates every container running the repository and nothing else", () => {
+    const cases = [
+        ["example/nginx:1.26", "nginx:1.27"],
+        ["docker.io/example/nginx@sha256:0123", "nginx:1.27"],
+        ["123456789012.dkr.ecr.eu-central-1.amazonaws.com/example/nginx:latest", "nginx:1.27"],
+        ["example/nginx", "nginx:1.27"],
+        ["example/nginx-proxy:1.0", "example/nginx-proxy:1.0"],
+        ["myexample/nginx:1.26", "myexample/nginx:1.26"],
+        ["app:1", "app:1"],
+    ];
+    const containers = cases.map(([image], i) => ({ name: `c${i}`, image }));
+    for (const [arg, matches] of [["--replace-image=example/nginx=nginx:1.27", true], ["--replace-image=missing/repo=nginx:1.27", false]]) {
+        const { result, registered } = deploy({ args: [arg], containers });
+
+        assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+        const expected = cases.map(([before, after]) => (matches ? after : before));
+        assert.deepEqual(JSON.parse(registered).containerDefinitions.map((c) => c.image), expected, arg);
+    }
+});
+
+test("aws-ecs-deploy applies a multi-entry imagedefinitions.json by name and fails on an unmatched name", () => {
+    const { result, registered } = deploy({ imageDefinitions: [{ name: "web", imageUri: "web:2" }, { name: "app", imageUri: IMAGE }] });
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.deepEqual(JSON.parse(registered).containerDefinitions.map((c) => c.image), [IMAGE, "web:2"]);
+
+    const unmatched = deploy({ imageDefinitions: [{ name: "app", imageUri: IMAGE }, { name: "nginx", imageUri: "nginx:2" }] });
+    assert.equal(unmatched.result.status, 1);
+    assert.match(unmatched.result.stderr, /No container named "nginx"; containers: app, web/);
+    assert.equal(unmatched.calls.length, 1, "only describe-task-definition");
+    assert.equal(unmatched.registered, "");
+});
+
+test("aws-ecs-deploy applies image definitions, --image, --container, then --replace-image whatever the flag order", () => {
+    const { result, registered } = deploy({
+        args: ["--replace-image", "example/nginx=example/nginx:3", "--container", "web=example/nginx:2", "--image", IMAGE,
+            "--image-definitions", "imagedefinitions.json"],
+        imageDefinitions: [{ name: "app", imageUri: "app:2" }, { name: "web", imageUri: "web:2" }, { name: "sidecar", imageUri: "sidecar:2" }],
+        containers: [...CONTAINERS, { name: "sidecar", image: "sidecar:1" }],
+    });
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.deepEqual(JSON.parse(registered).containerDefinitions.map((c) => c.image), [IMAGE, "example/nginx:3", "sidecar:2"]);
+});
+
+test("aws-ecs-deploy --dry-run prints the image changes only and registers nothing", () => {
+    const secret = "SUPER_SECRET_ECS_DB_PASSWORD";
+    const containers = [{ name: "app", image: "app:1", environment: [{ name: "DB_PASSWORD", value: secret }] }, { name: "web", image: "web:1" }];
+    const { result, calls } = deploy({ args: ["--dry-run", "--wait"], containers });
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.equal(result.stdout, `app: app:1 -> ${IMAGE}\n`);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(calls, ["ecs describe-task-definition --task-definition example --region eu-central-1"]);
+});
+
+test("aws-ecs-deploy --force-new-deployment --wait forces the deployment and waits for the service", () => {
+    const { result, calls } = deploy({ args: ["--force-new-deployment", "--wait"] });
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.deepEqual(calls.slice(2), [
+        "ecs update-service --cluster example-cluster --service example-svc --task-definition example:2 --force-new-deployment --region eu-central-1",
+        "ecs wait services-stable --cluster example-cluster --services example-svc --region eu-central-1",
+    ]);
 });
