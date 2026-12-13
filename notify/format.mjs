@@ -84,7 +84,8 @@ export function buildPayload(context, config) {
 
     project = config.project || project;
     const urlCommit = url?.match(COMMIT_SHA_IN_URL)?.[1];
-    shortCommit = (shortCommit || urlCommit)?.slice(0, 7);
+    // The hash follows the link, so both name the same commit when GIT_COMMIT_URL is set explicitly.
+    shortCommit = (urlCommit || shortCommit)?.slice(0, 7);
     headCommit = headCommit || urlCommit;
 
     const statusTag = isSucceed ? "#success" : "#failed";

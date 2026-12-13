@@ -22,6 +22,11 @@ test("withGitHubCommit fills unset commit details from git, explicit values firs
             expected: { GITHUB_SHA: SHA, GIT_COMMIT_MESSAGE: "fix: from env", GIT_COMMIT_AUTHOR: "Jane Doe", GIT_COMMIT_URL: URL_OF(SHA, "https://github.example.com") },
         },
         {
+            env: { ...BASE, GITHUB_SHA: "v1.2" },
+            refs: ["v1.2"],
+            expected: { GITHUB_SHA: SHA, GIT_COMMIT_URL: URL_OF(SHA) },
+        },
+        {
             env: { ...BASE, GITHUB_SHA: SHA, GIT_COMMIT_MESSAGE: "m", GIT_COMMIT_AUTHOR: "Author", GIT_COMMIT_URL: "https://github.com/org/repo/commit/123" },
             refs: [],
             expected: { GITHUB_SHA: SHA, GIT_COMMIT_MESSAGE: "m", GIT_COMMIT_AUTHOR: "Author", GIT_COMMIT_URL: "https://github.com/org/repo/commit/123" },

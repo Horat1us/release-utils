@@ -5,10 +5,10 @@ Sends HTML-formatted deployment status notifications to a Telegram chat from AWS
 ## Usage
 
 ```bash
-telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--silent[=<mode>]] [--dry-run]
+telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--silent[=<mode>]] [--dry-run]
 
 # Direct script path
-./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--silent[=<mode>]] [--dry-run]
+./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--silent[=<mode>]] [--dry-run]
 ```
 
 `./utils/send-notification.mjs` runs the same CLI and is removed in 6.0.0.
@@ -41,12 +41,12 @@ AWS CodeBuild #42 (2m 14s) · Diff · Open
 
 1. Status (`✅ #success` or `🛑 #failed`), the project as a bold hashtag, and the version in `<code>`. AWS CodeBuild: `META_VERSION` from `env.json`, else `meta.json`'s `version`, else `CODEBUILD_GIT_TAG` (see above). GitHub: only the git tag, `GITHUB_REF_NAME` when `GITHUB_REF_TYPE` is `tag`; neither `meta.json` nor a `META_VERSION` variable is read. Omitted when there is none.
 2. Release type, environment and custom tags, deduplicated. Omitted when empty.
-3. The branch in `<code>` (`CODEBUILD_GIT_BRANCH` unless it is `HEAD`, or `GITHUB_REF_NAME` unless the ref is a tag; for a pull request GitHub gives `<number>/merge`), the short commit hash, linked to the commit (plain text: the Bot API does not allow `<code>` inside a link), `👤 #author`, and `▶️ #actor`, who started the release (see `--actor`), unless it is the same hashtag as the author. The link appears only when both the hash and the commit URL are known. The hash is the first 7 characters of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub, read from git in GitHub Actions when unset), else of the `/commit/<sha>` part of the commit URL.
+3. The branch in `<code>` (`CODEBUILD_GIT_BRANCH` unless it is `HEAD`, or `GITHUB_REF_NAME` unless the ref is a tag; for a pull request GitHub gives `<number>/merge`), the short commit hash, linked to the commit (plain text: the Bot API does not allow `<code>` inside a link), `👤 #author`, and `▶️ #actor`, who started the release (see `--actor`), unless it is the same hashtag as the author. The link appears only when both the hash and the commit URL are known. The hash is the first 7 characters of the `/commit/<sha>` part of the commit URL, so the hash and the link name the same commit; without one, of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub; see `--commit`).
 4. The commit subject (its first non-empty line). The rest of the message goes into `<blockquote expandable>` only when there is any.
 5. The CI line, items joined by ` · `:
    - AWS CodeBuild: the CodeBuild link, with the time from `CODEBUILD_START_TIME` to when the notifier runs (`42s`, `2m 14s`, `1h 5m`); a start time that is not a number, in the future or 24 h or more ago is ignored.
    - GitHub: a `GitHub Actions #<GITHUB_RUN_NUMBER>` link (no number when `GITHUB_RUN_NUMBER` is unset) to `<GITHUB_SERVER_URL>/<GITHUB_REPOSITORY>/actions/runs/<GITHUB_RUN_ID>`, when `GITHUB_RUN_ID` is set.
-   - `Diff`, a GitHub compare link from the previous to the current commit, when the previous commit is known, is not all zeros and differs from the current one. AWS CodeBuild: `CODEBUILD_WEBHOOK_PREV_COMMIT` (webhook-triggered builds only) to `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT`, in `https://github.com/<REPO_OWNER>/<REPO_NAME>`. GitHub: `GITHUB_EVENT_BEFORE` to `GITHUB_SHA`.
+   - `Diff`, a GitHub compare link from the previous to the current commit, when the previous commit is known, is not all zeros and differs from the current one. AWS CodeBuild: `CODEBUILD_WEBHOOK_PREV_COMMIT` (webhook-triggered builds only) to `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT`, in `https://github.com/<REPO_OWNER>/<REPO_NAME>`. GitHub: `GITHUB_EVENT_BEFORE` to `GITHUB_SHA` (or the `--commit` one).
    - `Open`, a link to the release URL, in the `link` style (see [Release URL](#release-url)).
 
 **Hashtags:** the value is lowercased, a leading `#` is dropped, every run of characters other than Unicode letters, digits and `_` becomes one `_`, and leading/trailing `_` are trimmed (`example-org/personal-area` → `#example_org_personal_area`, `Jane Doe` → `#jane_doe`). A project, author or actor that ends up empty or all digits is shown as plain text instead; such a custom tag is dropped.
@@ -63,6 +63,7 @@ Flags require `=` syntax (space-separated values are ignored); only `--silent` a
 | `--project=<name>` | No | Any name | Replaces the CI project name (`CODEBUILD_PROJECT` / `GITHUB_REPOSITORY`) on the first line |
 | `--url=<url>` | No | An `http://` or `https://` URL | An `Open` link or button (see [Release URL](#release-url)) |
 | `--url-style=<style>` | No | `link` (default), `button` | How the release URL is shown |
+| `--commit=<ref>` | No | A commit SHA, or in GitHub Actions any ref git resolves | GitHub mode: the commit to report instead of `GITHUB_SHA` (see [Commit details in GitHub Actions](#commit-details-in-github-actions)) |
 | `--actor=<name>` | No | Any name, e.g. `${{ github.triggering_actor }}` | `▶️ #name` after the author, left out when it is the same hashtag as the author |
 | `--silent[=<mode>]` | No | `non-prod`, `never`, `on-success`, `always` (see [Silent notifications](#silent-notifications)) | No sound for the matching messages |
 | `--dry-run` | No | — | Nothing is sent: prints the `sendMessage` payload instead (see [Dry run](#dry-run)) |
@@ -129,7 +130,8 @@ Outside GitHub Actions, this mode needs all four of `GITHUB_REPOSITORY`, `GIT_CO
 | `GIT_COMMIT_MESSAGE` | Outside GitHub Actions | From git in GitHub Actions | Commit message: the subject is shown inline, the rest in an expandable quote. |
 | `GIT_COMMIT_AUTHOR` | Outside GitHub Actions | From git in GitHub Actions | Commit author name. |
 | `GIT_COMMIT_URL` | Outside GitHub Actions | Derived in GitHub Actions | URL linked from the short commit hash. |
-| `GITHUB_SHA` | No | From git in GitHub Actions | Commit hash; without it, the hash is taken from `/commit/<sha>` in `GIT_COMMIT_URL`. Set by GitHub Actions. |
+| `GITHUB_SHA` | No | From git in GitHub Actions | The commit the run is for. Set by GitHub Actions. |
+| `RELEASE_COMMIT` | No | `GITHUB_SHA` | The commit to report when `--commit=` is not given, e.g. a commit the workflow made itself. Not read in AWS CodeBuild mode. |
 | `GITHUB_REF_TYPE`, `GITHUB_REF_NAME` | No | — | Branch or tag of the run. Set by GitHub Actions. |
 | `GITHUB_SERVER_URL` | No | `https://github.com` | Base URL of the run and compare links. Set by GitHub Actions. |
 | `GITHUB_RUN_ID`, `GITHUB_RUN_NUMBER` | No | — | Workflow run linked on the CI line, and its number shown in the link. Set by GitHub Actions. |
@@ -138,12 +140,12 @@ Outside GitHub Actions, this mode needs all four of `GITHUB_REPOSITORY`, `GIT_CO
 
 #### Commit details in GitHub Actions
 
-When `GITHUB_ACTIONS` is `true`, the script fills each commit value that is unset or empty:
+The reported commit is `--commit`, else `RELEASE_COMMIT`, else `GITHUB_SHA`, else `HEAD`. It takes the place of `GITHUB_SHA` for everything below and for the `Diff` link. When `GITHUB_ACTIONS` is `true`, the script fills each commit value that is unset or empty:
 
-- `GIT_COMMIT_MESSAGE` (the whole message, multiline body included), `GIT_COMMIT_AUTHOR` (the author name) and `GITHUB_SHA`: from one `git log -1` of `GITHUB_SHA`, or of `HEAD` when it is unset, run in the current directory. The job needs a checkout that contains this commit; `actions/checkout` with its default `fetch-depth: 1` fetches the commit at `GITHUB_SHA`.
+- `GIT_COMMIT_MESSAGE` (the whole message, multiline body included) and `GIT_COMMIT_AUTHOR` (the author name): from one `git log -1` of the reported commit, run in the current directory; the same call gives its full SHA. The job needs a checkout that contains this commit; `actions/checkout` with its default `fetch-depth: 1` fetches the commit at `GITHUB_SHA`, and a commit the workflow made itself is in its checkout.
 - `GIT_COMMIT_URL`: `<GITHUB_SERVER_URL>/<GITHUB_REPOSITORY>/commit/<sha>` (`GITHUB_SERVER_URL` defaults to `https://github.com`), when both the repository and the SHA are known.
 
-A value set in the environment always wins over git, so any of them can be overridden. `git` runs without a shell, and the SHA is passed after `--end-of-options` (git 2.24 or later), so it is never read as an option. If `git` is missing, the directory is not a repository or the commit is not there, the script prints a warning to stderr (not git's own output), the missing values stay unset and the message is sent without them.
+A `GIT_COMMIT_*` value set in the environment always wins over git, so any of them can be overridden. When all of `GITHUB_SHA` (or the reported commit), `GIT_COMMIT_MESSAGE` and `GIT_COMMIT_AUTHOR` are set, git is not run. `git` runs without a shell, and the SHA is passed after `--end-of-options` (git 2.24 or later), so it is never read as an option. If `git` is missing, the directory is not a repository or the commit is not there, the script prints a warning to stderr (not git's own output), the missing values stay unset and the message is sent without them.
 
 ### AWS CodeBuild Mode — Optional GitHub Lookup
 

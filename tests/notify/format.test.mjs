@@ -74,6 +74,11 @@ test("buildPayload omits the commit link when the hash or the URL is missing", (
     }
 });
 
+test("buildPayload takes the hash from the commit URL when it has one", () => {
+    assert.match(lines({ ...COMMIT, shortCommit: "ffffffffff" })[2], />a1b2c3d<\/a>/);
+    assert.match(lines({ ...COMMIT, commitUrl: "https://example.com/c/1", shortCommit: "ffffffffff" })[2], />fffffff<\/a>/);
+});
+
 test("buildPayload shows the author and the project as plain text when they cannot be a hashtag", () => {
     for (const [author, expected] of [["42", "👤 42"], ["<>", "👤 &lt;&gt;"]]) {
         assert.equal(lines({ ...COMMIT, author })[2].split(" · ").at(-1), expected);
