@@ -166,6 +166,30 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
     );
 });
 
+test("sendNotification accepts --release-type=package", async () => {
+    let receivedText;
+    await withMockServer(
+        (req, res) => {
+            let body = "";
+            req.on("data", (chunk) => { body += chunk; });
+            req.on("end", () => {
+                receivedText = JSON.parse(body).text;
+                res.writeHead(200, { "Content-Type": "application/json" });
+                res.end(JSON.stringify({ ok: true, result: {} }));
+            });
+        },
+        async (baseUrl) => {
+            await sendNotification({
+                env: { ...GITHUB_ENV },
+                argv: ["node", "telegram-notify-deploy", "--release-type=package"],
+                telegramApiBaseUrl: baseUrl,
+            });
+
+            assert.match(receivedText, /📦/);
+        }
+    );
+});
+
 test("sendNotification does not leak BOT_API_KEY when Telegram drops connection", async () => {
     let requests = 0;
     const { warnings, restore } = captureWarnings();

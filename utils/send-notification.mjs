@@ -174,7 +174,8 @@ const RELEASE_TYPES = {
     'web': { emoji: '🌐', label: 'Web' },
     'backend': { emoji: '⚙️', label: 'Backend' },
     'internal': { emoji: '🔧', label: 'Internal' },
-    'telegram': { emoji: '✈️', label: 'Telegram' }
+    'telegram': { emoji: '✈️', label: 'Telegram' },
+    'package': { emoji: '📦', label: 'Package' }
 };
 
 const ENVIRONMENTS = {
