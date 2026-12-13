@@ -1,0 +1,158 @@
+import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
+
+/**
+ * What a CI source reports about a deploy. Raw values only; HTML is rendered by `buildPayload`.
+ * @typedef {Object} DeployContext
+ * @property {boolean} isSucceed
+ * @property {string} [project]
+ * @property {string} [version] META_VERSION only
+ * @property {string} [tag]
+ * @property {string} [branch]
+ * @property {string} [commitUrl]
+ * @property {string} [author]
+ * @property {string} [commitMessage]
+ * @property {string} [shortCommit]
+ * @property {string} [headCommit]
+ * @property {string} [prevCommit]
+ * @property {string} [repoUrl]
+ * @property {string} [buildNumber]
+ * @property {string} [buildUrl]
+ * @property {number} [durationMs]
+ * @property {string} [runUrl]
+ * @property {string} [runNumber]
+ */
+
+// One hashtag per name: other characters (`-`, `/`, `.`, spaces) become `_`; null when empty or all digits.
+export const toHashtag = (value) => {
+    const tag = String(value || "").normalize("NFC").replace(/^#+/, "").toLowerCase()
+        .replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    return tag && !/^\d+$/.test(tag) ? `#${tag}` : null;
+};
+
+const COMMIT_SHA_IN_URL = /\/commit\/([0-9a-f]{7,40})/i;
+
+/**
+ * Escapes HTML special characters to prevent formatting issues
+ * @param {string} text
+ * @returns {string}
+ */
+function escapeHtml(text) {
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+// `42s`, `2m 14s` or `1h 5m`.
+const formatDuration = (ms) => {
+    const seconds = Math.floor(ms / 1000);
+    if (seconds < 60) {
+        return `${seconds}s`;
+    }
+    return seconds < 3600
+        ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+        : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
+};
+
+// Telegram `disable_notification`: the message arrives without sound. Failures stay loud unless `always`.
+const isSilent = (mode, isSucceed, environment) => mode === 'always'
+    || (isSucceed && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
+
+const getReleaseTypeTag = (releaseType) => {
+    const config = RELEASE_TYPES[releaseType];
+    return config ? `${config.emoji} #${releaseType}` : '';
+};
+
+const getEnvironmentTag = (environment) => {
+    const config = ENVIRONMENTS[environment];
+    return config ? `${config.emoji} #${environment}` : '';
+};
+
+/**
+ * @param {DeployContext} context
+ * @param {{ chatId?: string, silentMode: string, releaseType?: string, environment?: string,
+ *   releaseUrl?: { url: string, style: string }, tags: string, project?: string }} config
+ */
+export function buildPayload(context, config) {
+    const { chatId, silentMode, releaseType, environment, releaseUrl, tags } = config;
+    let {
+        isSucceed, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
+        headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs, runUrl, runNumber,
+    } = context;
+
+    project = config.project || project;
+    const urlCommit = url?.match(COMMIT_SHA_IN_URL)?.[1];
+    shortCommit = (shortCommit || urlCommit)?.slice(0, 7);
+    headCommit = headCommit || urlCommit;
+
+    const statusTag = isSucceed ? "#success" : "#failed";
+    const projectTag = toHashtag(project);
+    version = version || tag;
+    const header = `${isSucceed ? "✅" : "🛑"} ${statusTag} · <b>${projectTag || escapeHtml(project)}</b>`
+        + (version ? ` <code>${escapeHtml(String(version))}</code>` : "");
+
+    const facets = [getReleaseTypeTag(releaseType), getEnvironmentTag(environment)].filter(Boolean);
+    const seen = new Set([statusTag, projectTag, ...facets.map((facet) => facet.split(" ")[1])]);
+    for (const tag of tags.split(/[\s,]+/).map(toHashtag)) {
+        if (tag && !seen.has(tag)) {
+            seen.add(tag);
+            facets.push(tag);
+        }
+    }
+
+    const commitLine = [];
+    if (branch) {
+        commitLine.push(`<code>${escapeHtml(branch)}</code>`);
+    }
+    if (shortCommit && url) {
+        commitLine.push(`<a href="${escapeHtml(url)}">${escapeHtml(shortCommit)}</a>`);
+    }
+    if (author) {
+        commitLine.push(`👤 ${toHashtag(author) || escapeHtml(author)}`);
+    }
+
+    const text = (commitMessage || "").replace(/\r\n/g, "\n").trim();
+    const shortenedText = text.length > 3000
+        ? `${text.slice(0, 2999).replace(/[\uD800-\uDBFF]$/, '')}…`
+        : text;
+    const [subject, ...bodyLines] = shortenedText.split("\n");
+    const body = bodyLines.join("\n").trim();
+
+    const ciLine = [];
+    if (buildNumber && buildUrl) {
+        ciLine.push(`AWS <a href="${escapeHtml(buildUrl)}">CodeBuild #${escapeHtml(String(buildNumber))}</a>`
+            + (durationMs !== undefined ? ` (${formatDuration(durationMs)})` : ""));
+    }
+    if (runUrl) {
+        const runSuffix = runNumber ? ` #${escapeHtml(runNumber)}` : "";
+        ciLine.push(`<a href="${escapeHtml(runUrl)}">GitHub Actions${runSuffix}</a>`);
+    }
+    if (repoUrl && headCommit && prevCommit && !/^0+$/.test(prevCommit) && prevCommit !== headCommit) {
+        ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
+    }
+    if (releaseUrl?.style === 'link') {
+        ciLine.push(`<a href="${escapeHtml(releaseUrl.url)}">Open</a>`);
+    }
+
+    const message = [
+        header,
+        facets.join(" · "),
+        commitLine.join(" · "),
+        escapeHtml(subject),
+        body && `<blockquote expandable>${escapeHtml(body)}</blockquote>`,
+        ciLine.join(" · "),
+    ].filter(Boolean).join("\n");
+    const replyMarkup = releaseUrl?.style === 'button'
+        ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
+        : undefined;
+    return {
+        "chat_id": chatId,
+        "parse_mode": "HTML",
+        "text": message,
+        "link_preview_options": { "is_disabled": true },
+        "disable_notification": isSilent(silentMode, isSucceed, environment) || undefined,
+        "reply_markup": replyMarkup,
+    };
+}

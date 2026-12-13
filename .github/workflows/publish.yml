@@ -70,4 +70,4 @@ jobs:
             version="$(node -p 'require("./package.json").version')"
             args+=(--tags=staged "--url=https://www.npmjs.com/package/@horat1us/release-utils/v/$version")
           fi
-          node ./utils/send-notification.mjs "${args[@]}"
+          node ./notify/index.mjs "${args[@]}"
