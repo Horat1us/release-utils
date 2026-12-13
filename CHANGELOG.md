@@ -4,13 +4,13 @@
 
 ### Added
 - `telegram-notify-deploy`: `--actor=<name>` / `RELEASE_ACTOR` shows who started the release as `▶️ #name` after the author on the commit line (e.g. `RELEASE_ACTOR: ${{ github.triggering_actor }}`), left out when it is the same hashtag as the author. Read from `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_ACTOR` through to `env.json`. A notice without it is unchanged.
-- `telegram-notify-deploy`: `--commit=<ref>` / `RELEASE_COMMIT` report another commit than `GITHUB_SHA` in GitHub mode, such as one the workflow made itself: the message, author, short hash, commit link and `Diff` head all come from it. In GitHub Actions any ref git resolves is accepted, and the link uses its full SHA.
+- `telegram-notify-deploy`: `--commit=<ref>` / `RELEASE_COMMIT` report another commit than `GITHUB_SHA` in GitHub mode, such as one the workflow made itself. In GitHub Actions the message, author, short hash, commit link and `Diff` head all come from it (explicit `GIT_COMMIT_*` values still win), and any ref git resolves is accepted, the link using its full SHA. Outside GitHub Actions it sets the `Diff` head.
 
 ### Changed
 - `telegram-notify-deploy` lives in `notify/` with the entry `notify/index.mjs`; the generic secret redaction and HTTP timeout/retry helpers are in `utils/redact.mjs` and `utils/http.mjs`. Behaviour is unchanged.
 
 ### Fixed
-- `telegram-notify-deploy`: the short hash is taken from an explicit `GIT_COMMIT_URL` when it has a `/commit/<sha>` part, so the hash and its link always name the same commit.
+- `telegram-notify-deploy`: the short hash is taken from the commit URL when it has a `/commit/<sha>` part, so the hash and its link always name the same commit. This changes the hash where an explicit `GIT_COMMIT_URL` named another commit than `GITHUB_SHA`, and in AWS CodeBuild where the build committed after checkout: the hash is now that of `CODEBUILD_RESOLVED_SOURCE_VERSION`, which the link and `Diff` already used, instead of the checkout's `HEAD`.
 
 ### Deprecated
 - `utils/send-notification.mjs` as a script path and as an import path still works and is removed in 6.0.0; run the `telegram-notify-deploy` bin or `notify/index.mjs`, and import `sendNotification` from `notify/index.mjs`, `collectSecrets` from `notify/config.mjs` and `toHashtag` from `notify/format.mjs`. `redactSecrets`, `createSafeHttpError`, `formatErrorForLog` and `withRetry` are in `utils/redact.mjs` and `utils/http.mjs`, where `secrets` is passed explicitly.

@@ -13,14 +13,14 @@ export const readGitCommit = (ref, cwd) => {
 // In GitHub Actions, fills unset commit details from the local checkout; explicit values win. Never throws.
 export const withGitHubCommit = (env, cwd, readCommit) => {
     let commit = {};
-    if (!(env.GITHUB_SHA && env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR)) {
+    // git also runs for a ref (`HEAD`, a tag) to resolve it to the full SHA for the link.
+    if (!(/^[0-9a-f]{40}$/i.test(env.GITHUB_SHA || "") && env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR)) {
         try {
             commit = readCommit(env.GITHUB_SHA || "HEAD", cwd) || {};
         } catch {
             console.warn("Warning: could not read the git commit (is the repository checked out?); sending without commit details");
         }
     }
-    // git's full SHA first, so a ref (`HEAD`, a tag) links to the commit.
     const sha = commit.sha || env.GITHUB_SHA;
     const url = sha && env.GITHUB_REPOSITORY
         ? `${env.GITHUB_SERVER_URL || "https://github.com"}/${env.GITHUB_REPOSITORY}/commit/${sha}`
