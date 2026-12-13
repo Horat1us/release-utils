@@ -25,7 +25,7 @@ npx --package @horat1us/release-utils <command>
 
 | Command | Script | Description | Documentation |
 |---|---|---|---|
-| `telegram-notify-deploy` | `utils/send-notification.mjs` | Send build and deploy status notifications to Telegram | [docs/telegram-notify.md](docs/telegram-notify.md) |
+| `telegram-notify-deploy` | `notify/index.mjs` | Send build and deploy status notifications to Telegram | [docs/telegram-notify.md](docs/telegram-notify.md) |
 | `codebuild-export-git-env` | `aws/codebuild/export-git-env.sh` | Export allowlisted Git and AWS CodeBuild metadata as JSON | [docs/codebuild-export-git-env.md](docs/codebuild-export-git-env.md) |
 | `docker-build` | `docker/build.sh` | Build and push a Docker image using the project's `Dockerfile` | [docs/docker-build.md](docs/docker-build.md) |
 | `docker-build-nginx` | `docker/nginx/build.sh` | Build and push an nginx static/SPA Docker image | [docs/docker-nginx.md](docs/docker-nginx.md#docker-build-nginx) |

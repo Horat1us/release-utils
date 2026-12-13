@@ -32,7 +32,7 @@
     "release": "release.mjs",
     "docker-build": "docker/build.sh",
     "docker-build-nginx": "docker/nginx/build.sh",
-    "telegram-notify-deploy": "utils/send-notification.mjs",
+    "telegram-notify-deploy": "notify/index.mjs",
     "aws-ecs-deploy": "aws/ecs/deploy.mjs",
     "codebuild-export-git-env": "aws/codebuild/export-git-env.sh"
   },
@@ -42,6 +42,7 @@
   "files": [
     "release.mjs",
     "utils/",
+    "notify/",
     "aws/",
     "docker/"
   ]

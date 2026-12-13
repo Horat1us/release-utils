@@ -8,8 +8,10 @@ Sends HTML-formatted deployment status notifications to a Telegram chat from AWS
 telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]] [--dry-run]
 
 # Direct script path
-./utils/send-notification.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]] [--dry-run]
+./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--silent[=<mode>]] [--dry-run]
 ```
+
+`./utils/send-notification.mjs` runs the same CLI and is removed in 6.0.0.
 
 **Requirements:** Node.js 22 or later.
 

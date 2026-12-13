@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- `telegram-notify-deploy` lives in `notify/` with the entry `notify/index.mjs`; the generic secret redaction and HTTP timeout/retry helpers are in `utils/redact.mjs` and `utils/http.mjs`. Behaviour is unchanged.
+
+### Deprecated
+- `utils/send-notification.mjs` as a script path and as an import path still works and is removed in 6.0.0; run the `telegram-notify-deploy` bin or `notify/index.mjs`, and import `sendNotification` from `notify/index.mjs`, `collectSecrets` from `notify/config.mjs` and `toHashtag` from `notify/format.mjs`. `redactSecrets`, `createSafeHttpError`, `formatErrorForLog` and `withRetry` are in `utils/redact.mjs` and `utils/http.mjs`, where `secrets` is passed explicitly.
+
 ## [5.0.0] - 2026-12-13
 
 ### Breaking Changes

@@ -1,0 +1,170 @@
+export const RELEASE_TYPES = {
+    'android': { emoji: '🤖' },
+    'ios': { emoji: '🍎' },
+    'web': { emoji: '🌐' },
+    'backend': { emoji: '⚙️' },
+    'internal': { emoji: '🔧' },
+    'telegram': { emoji: '✈️' },
+    'package': { emoji: '📦' }
+};
+
+export const ENVIRONMENTS = {
+    'dev': { emoji: '🛠️' },
+    'test': { emoji: '🧪' },
+    'staging': { emoji: '🔬' },
+    'production': { emoji: '🚀' }
+};
+
+const SILENT_MODES = ['non-prod', 'never', 'on-success', 'always'];
+const SILENT_ALIASES = { 'false': 'never', '0': 'never', 'true': 'always', '1': 'always' };
+export const NON_PRODUCTION = ['dev', 'test', 'staging'];
+const URL_STYLES = ['link', 'button'];
+
+export const collectSecrets = (env = process.env) => {
+    const candidates = new Set();
+
+    const add = (value) => {
+        if (typeof value === "string" && value.length > 0) {
+            candidates.add(value);
+        }
+    };
+
+    for (const botApiKey of [env.TELEGRAM_BOT_API_KEY, env.BOT_API_KEY]) {
+        if (typeof botApiKey === "string" && botApiKey.trim().length > 0) {
+            const trimmed = botApiKey.trim();
+            add(botApiKey);
+            add(trimmed);
+            add(encodeURIComponent(trimmed));
+        }
+    }
+
+    const githubToken = env.GITHUB_AUTH_TOKEN;
+    if (typeof githubToken === "string" && githubToken.trim().length > 0) {
+        const trimmed = githubToken.trim();
+        add(githubToken);
+        add(trimmed);
+        add(Buffer.from(githubToken, "utf-8").toString("base64"));
+        add(Buffer.from(trimmed, "utf-8").toString("base64"));
+    }
+
+    return Array.from(candidates).sort((a, b) => b.length - a.length);
+};
+
+export const parseArguments = (argv = process.argv) => {
+    const args = argv.slice(2);
+    const parsed = {};
+    
+    for (const arg of args) {
+        if (arg.startsWith('--release-type=')) {
+            parsed.releaseType = arg.split('=')[1];
+        }
+        if (arg.startsWith('--environment=')) {
+            parsed.environment = arg.split('=')[1];
+        }
+        if (arg.startsWith('--tags=')) {
+            parsed.tags = arg.split('=')[1];
+        }
+        if (arg.startsWith('--project=')) {
+            parsed.project = arg.split('=')[1];
+        }
+        if (arg.startsWith('--url=')) {
+            parsed.url = arg.slice('--url='.length);
+        }
+        if (arg.startsWith('--url-style=')) {
+            parsed.urlStyle = arg.split('=')[1];
+        }
+        if (arg === '--silent' || arg.startsWith('--silent=')) {
+            parsed.silent = arg.split('=')[1] ?? 'always';
+        }
+        if (arg === '--dry-run') {
+            parsed.dryRun = true;
+        } else if (arg.startsWith('--dry-run=')) {
+            throw new Error('Error: --dry-run does not take a value');
+        }
+    }
+    
+    return parsed;
+};
+
+// Reads a TELEGRAM_* variable, falling back to its legacy name until 6.0.0. Warnings name variables, never values.
+const readTelegramVariable = (env, name, legacyName, required = true) => {
+    const value = (env[name] || "").trim();
+    const legacyValue = (env[legacyName] || "").trim();
+    if (value && legacyValue) {
+        console.warn(`Warning: both ${name} and deprecated ${legacyName} are set; using ${name}. Remove ${legacyName} before 6.0.0.`);
+    } else if (legacyValue) {
+        console.warn(`Warning: ${legacyName} is deprecated and will be removed in 6.0.0; use ${name} instead.`);
+    }
+    if (!value && !legacyValue && required) {
+        throw new Error(`Missing required environment variable ${name}`);
+    }
+    return value || legacyValue || undefined;
+};
+
+const validateReleaseType = (releaseType) => {
+    return releaseType in RELEASE_TYPES;
+};
+
+const validateEnvironment = (environment) => {
+    return environment in ENVIRONMENTS;
+};
+
+// Under --dry-run nothing is sent: no bot key is needed, and a missing chat ID is left out of the payload.
+export const resolveTelegramConfig = (args, env) => {
+    const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY", !args.dryRun);
+    const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", "CHAT_ID", !args.dryRun);
+
+    // CLI, then the process environment (never env.json), then `non-prod`. An empty value counts as unset.
+    const silentValue = args.silent || (env.TELEGRAM_SILENT || "").trim() || "non-prod";
+    const silentMode = SILENT_ALIASES[silentValue] || silentValue;
+    if (!SILENT_MODES.includes(silentMode)) {
+        throw new Error(`Error: Invalid silent mode "${silentValue}". Valid modes: ${SILENT_MODES.join(', ')}, true, false, 1, 0`);
+    }
+
+    return { apiKey, chatId, silentMode, dryRun: args.dryRun };
+};
+
+const resolveReleaseType = (args, env, fromEnvJson) => {
+    const validTypesList = Object.keys(RELEASE_TYPES).join('|');
+    const type = fromEnvJson || args.releaseType || env.RELEASE_TYPE;
+    if (!type) {
+        console.warn(`Warning: --release-type argument is available. Usage: --release-type=${validTypesList}`);
+    } else if (!validateReleaseType(type)) {
+        throw new Error(`Error: Invalid release type "${type}". Valid types: ${Object.keys(RELEASE_TYPES).join(', ')}`);
+    }
+    return type;
+};
+
+const resolveEnvironment = (args, env, fromEnvJson) => {
+    const resolvedEnv = fromEnvJson || args.environment || env.RELEASE_ENVIRONMENT;
+    if (resolvedEnv && !validateEnvironment(resolvedEnv)) {
+        throw new Error(`Error: Invalid environment "${resolvedEnv}". Valid environments: ${Object.keys(ENVIRONMENTS).join(', ')}`);
+    }
+    return resolvedEnv;
+};
+
+// The release URL as `link` or `button`, from env.json, then the flag, then the variable.
+const resolveReleaseUrl = (args, env, fromEnvJson = {}) => {
+    const url = fromEnvJson.RELEASE_URL || args.url || env.RELEASE_URL;
+    const style = fromEnvJson.RELEASE_URL_STYLE || args.urlStyle || env.RELEASE_URL_STYLE || 'link';
+    if (!URL_STYLES.includes(style)) {
+        throw new Error(`Error: Invalid release URL style "${style}". Valid styles: ${URL_STYLES.join(', ')}`);
+    }
+    let protocol;
+    try {
+        protocol = url && new URL(url).protocol;
+    } catch {}
+    if (url && protocol !== 'http:' && protocol !== 'https:') {
+        throw new Error('Error: Invalid release URL: use an http:// or https:// URL');
+    }
+    return url ? { url, style } : undefined;
+};
+
+export const resolveReleaseConfig = (args, env, variables = {}) => {
+    const releaseType = resolveReleaseType(args, env, variables.RELEASE_TYPE);
+    const environment = resolveEnvironment(args, env, variables.RELEASE_ENVIRONMENT);
+    const releaseUrl = resolveReleaseUrl(args, env, variables);
+    const tags = variables.RELEASE_TAGS || args.tags || env.RELEASE_TAGS || "";
+    const project = variables.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT;
+    return { releaseType, environment, releaseUrl, tags, project };
+};
