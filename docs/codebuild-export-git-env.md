@@ -36,13 +36,13 @@ All 13 variables below are computed and exported by the script, so they always a
 
 ## Pass-Through Variables
 
-The 25 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
+The 26 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
 
 | Group | Variables |
 | --- | --- |
 | CodeBuild metadata (9) | `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME` |
 | CodeBuild webhook metadata (7) | `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER` |
-| Region & release metadata (9) | `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_PROJECT`, `RELEASE_URL`, `RELEASE_URL_STYLE`, `META_VERSION` |
+| Region & release metadata (10) | `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_PROJECT`, `RELEASE_URL`, `RELEASE_URL_STYLE`, `RELEASE_ACTOR`, `META_VERSION` |
 
 ## Behavior & Notes
 

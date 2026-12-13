@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `telegram-notify-deploy`: `--actor=<name>` / `RELEASE_ACTOR` shows who started the release as `▶️ #name` after the author on the commit line (e.g. `RELEASE_ACTOR: ${{ github.triggering_actor }}`), left out when it is the same hashtag as the author. Read from `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_ACTOR` through to `env.json`. A notice without it is unchanged.
+
 ### Changed
 - `telegram-notify-deploy` lives in `notify/` with the entry `notify/index.mjs`; the generic secret redaction and HTTP timeout/retry helpers are in `utils/redact.mjs` and `utils/http.mjs`. Behaviour is unchanged.
 

@@ -73,10 +73,10 @@ const getEnvironmentTag = (environment) => {
 /**
  * @param {DeployContext} context
  * @param {{ chatId?: string, silentMode: string, releaseType?: string, environment?: string,
- *   releaseUrl?: { url: string, style: string }, tags: string, project?: string }} config
+ *   releaseUrl?: { url: string, style: string }, tags: string, project?: string, actor?: string }} config
  */
 export function buildPayload(context, config) {
-    const { chatId, silentMode, releaseType, environment, releaseUrl, tags } = config;
+    const { chatId, silentMode, releaseType, environment, releaseUrl, tags, actor } = config;
     let {
         isSucceed, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
         headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs, runUrl, runNumber,
@@ -111,6 +111,10 @@ export function buildPayload(context, config) {
     }
     if (author) {
         commitLine.push(`👤 ${toHashtag(author) || escapeHtml(author)}`);
+    }
+    // Who started the release, when it is not the author.
+    if (actor && (toHashtag(actor) || actor) !== (toHashtag(author) || author)) {
+        commitLine.push(`▶️ ${toHashtag(actor) || escapeHtml(actor)}`);
     }
 
     const text = (commitMessage || "").replace(/\r\n/g, "\n").trim();
