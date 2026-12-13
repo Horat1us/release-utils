@@ -46,8 +46,8 @@ async function getUnusedLocalPort() {
 }
 
 const GITHUB_ENV = {
-    BOT_API_KEY: FAKE_BOT_TOKEN,
-    CHAT_ID: "-100123456",
+    TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+    TELEGRAM_CHAT_ID: "-100123456",
     GIT_COMMIT_MESSAGE: "test commit",
     GIT_COMMIT_AUTHOR: "Author",
     GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
@@ -64,15 +64,15 @@ function captureWarnings() {
 }
 
 function assertNoSecrets(output) {
-    assert.ok(!output.includes(FAKE_BOT_TOKEN), `Output leaked BOT_API_KEY: ${output}`);
-    assert.ok(!output.includes(encodeURIComponent(FAKE_BOT_TOKEN)), `Output leaked encoded BOT_API_KEY: ${output}`);
+    assert.ok(!output.includes(FAKE_BOT_TOKEN), `Output leaked TELEGRAM_BOT_API_KEY: ${output}`);
+    assert.ok(!output.includes(encodeURIComponent(FAKE_BOT_TOKEN)), `Output leaked encoded TELEGRAM_BOT_API_KEY: ${output}`);
     assert.ok(!output.includes(FAKE_GH_TOKEN), `Output leaked GITHUB_AUTH_TOKEN: ${output}`);
     assert.ok(!output.includes(FAKE_GH_TOKEN_B64), `Output leaked base64 GITHUB_AUTH_TOKEN: ${output}`);
 }
 
 test("redactSecrets masks exact bot token, GitHub token (raw + base64), and structural patterns without mangling unrelated paths", () => {
     const secrets = collectSecrets({
-        BOT_API_KEY: `  ${FAKE_BOT_TOKEN}  `,
+        TELEGRAM_BOT_API_KEY: `  ${FAKE_BOT_TOKEN}  `,
         GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN,
     });
 
@@ -114,7 +114,7 @@ test("formatErrorForLog does not dump fetch error internals even if an un-wrappe
             assert.ok(rawFetchError instanceof TypeError && rawFetchError.cause, "Expected real fetch error with a cause");
             t.diagnostic(`raw fetch error inspect includes token: ${util.inspect(rawFetchError).includes(FAKE_BOT_TOKEN)}`);
 
-            const secrets = collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN });
+            const secrets = collectSecrets({ TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN });
             const logged = formatErrorForLog(rawFetchError, secrets);
             assertNoSecrets(logged);
             assert.ok(!logged.includes(baseUrl));
@@ -141,8 +141,8 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
         async (baseUrl) => {
             const result = await sendNotification({
                 env: {
-                    BOT_API_KEY: FAKE_BOT_TOKEN,
-                    CHAT_ID: "-100123456",
+                    TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                    TELEGRAM_CHAT_ID: "-100123456",
                     GIT_COMMIT_MESSAGE: "fix: mask telegram token",
                     GIT_COMMIT_AUTHOR: "Test Author",
                     GIT_COMMIT_URL: "https://github.com/Horat1us/release-utils/commit/abc123",
@@ -190,7 +190,60 @@ test("sendNotification accepts --release-type=package", async () => {
     );
 });
 
-test("sendNotification does not leak BOT_API_KEY when Telegram drops connection", async () => {
+test("sendNotification prefers TELEGRAM_* variables and falls back to the deprecated names with a warning", async () => {
+    const LEGACY_BOT_TOKEN = "987654321:Legacy+Secret_Token";
+    const { TELEGRAM_BOT_API_KEY, TELEGRAM_CHAT_ID, ...commitEnv } = GITHUB_ENV;
+    const deprecated = [/^Warning: BOT_API_KEY is deprecated .* use TELEGRAM_BOT_API_KEY/, /^Warning: CHAT_ID is deprecated .* use TELEGRAM_CHAT_ID/];
+    const cases = [
+        { env: { TELEGRAM_BOT_API_KEY, TELEGRAM_CHAT_ID }, warnings: [] },
+        { env: { BOT_API_KEY: TELEGRAM_BOT_API_KEY, CHAT_ID: TELEGRAM_CHAT_ID }, warnings: deprecated },
+        {
+            env: { TELEGRAM_BOT_API_KEY: ` ${TELEGRAM_BOT_API_KEY} `, BOT_API_KEY: ` ${LEGACY_BOT_TOKEN} `, TELEGRAM_CHAT_ID, CHAT_ID: "-100999" },
+            warnings: [/^Warning: both TELEGRAM_BOT_API_KEY and deprecated BOT_API_KEY are set; using TELEGRAM_BOT_API_KEY\./, /^Warning: both TELEGRAM_CHAT_ID and deprecated CHAT_ID are set/],
+        },
+        { env: { TELEGRAM_BOT_API_KEY: "  ", BOT_API_KEY: TELEGRAM_BOT_API_KEY, TELEGRAM_CHAT_ID: "", CHAT_ID: TELEGRAM_CHAT_ID }, warnings: deprecated },
+        { env: { TELEGRAM_CHAT_ID }, warnings: [], error: /^Missing required environment variable TELEGRAM_BOT_API_KEY$/ },
+        { env: { TELEGRAM_BOT_API_KEY }, warnings: [], error: /^Missing required environment variable TELEGRAM_CHAT_ID$/ },
+    ];
+    let received;
+    await withMockServer(
+        (req, res) => {
+            let body = "";
+            req.on("data", (chunk) => { body += chunk; });
+            req.on("end", () => {
+                received = { url: req.url, chatId: JSON.parse(body).chat_id };
+                res.writeHead(200, { "Content-Type": "application/json" });
+                res.end(JSON.stringify({ ok: true, result: {} }));
+            });
+        },
+        async (baseUrl) => {
+            for (const { env, warnings: expected, error } of cases) {
+                received = undefined;
+                const { warnings, restore } = captureWarnings();
+                const run = sendNotification({ env: { ...commitEnv, ...env }, argv: ["node", "telegram-notify-deploy"], telegramApiBaseUrl: baseUrl }).finally(restore);
+                if (error) {
+                    await assert.rejects(run, (err) => error.test(err.message) && err.transient !== true);
+                } else {
+                    await run;
+                }
+                assert.deepEqual(received, error ? undefined : { url: `/bot${TELEGRAM_BOT_API_KEY}/sendMessage`, chatId: TELEGRAM_CHAT_ID });
+                assert.equal(warnings.length, expected.length, warnings.join("\n"));
+                expected.forEach((pattern, i) => assert.match(warnings[i], pattern));
+                for (const value of Object.values(env).map((v) => v.trim()).filter(Boolean)) {
+                    assert.ok(!warnings.join("\n").includes(value), "A warning printed a value");
+                }
+                const secrets = collectSecrets(env);
+                for (const key of [env.TELEGRAM_BOT_API_KEY, env.BOT_API_KEY].filter((v) => v && v.trim())) {
+                    for (const form of [key, key.trim(), encodeURIComponent(key.trim())]) {
+                        assert.ok(secrets.includes(form), "A bot key is not redacted");
+                    }
+                }
+            }
+        }
+    );
+});
+
+test("sendNotification does not leak TELEGRAM_BOT_API_KEY when Telegram drops connection", async () => {
     let requests = 0;
     const { warnings, restore } = captureWarnings();
     await withMockServer(
@@ -221,12 +274,12 @@ test("sendNotification does not leak BOT_API_KEY when Telegram drops connection"
             assert.equal(caught.response, undefined);
             assert.match(caught.message, new RegExp(`^Telegram sendMessage failed \\(${SOCKET_DROP}\\):`));
             assertNoSecrets(util.inspect(caught, { depth: null }));
-            assertNoSecrets(formatErrorForLog(caught, collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN })));
+            assertNoSecrets(formatErrorForLog(caught, collectSecrets({ TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN })));
         }
     );
 });
 
-test("sendNotification preserves Telegram HTTP 400 description without leaking BOT_API_KEY or retrying", async () => {
+test("sendNotification preserves Telegram HTTP 400 description without leaking TELEGRAM_BOT_API_KEY or retrying", async () => {
     let requests = 0;
     const delays = [];
     await withMockServer(
@@ -244,8 +297,8 @@ test("sendNotification preserves Telegram HTTP 400 description without leaking B
             try {
                 await sendNotification({
                     env: {
-                        BOT_API_KEY: FAKE_BOT_TOKEN,
-                        CHAT_ID: "-100123456",
+                        TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                        TELEGRAM_CHAT_ID: "-100123456",
                         GIT_COMMIT_MESSAGE: "test commit",
                         GIT_COMMIT_AUTHOR: "Author",
                         GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
@@ -272,7 +325,7 @@ test("sendNotification preserves Telegram HTTP 400 description without leaking B
     );
 });
 
-test("sendNotification does not leak BOT_API_KEY when Telegram returns HTTP 200 with ok=false", async () => {
+test("sendNotification does not leak TELEGRAM_BOT_API_KEY when Telegram returns HTTP 200 with ok=false", async () => {
     const loggedErrors = [];
     const originalConsoleError = console.error;
     console.error = (...args) => loggedErrors.push(args.join(" "));
@@ -291,8 +344,8 @@ test("sendNotification does not leak BOT_API_KEY when Telegram returns HTTP 200 
                 try {
                     await sendNotification({
                         env: {
-                            BOT_API_KEY: FAKE_BOT_TOKEN,
-                            CHAT_ID: "-100123456",
+                            TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                            TELEGRAM_CHAT_ID: "-100123456",
                             GIT_COMMIT_MESSAGE: "test commit",
                             GIT_COMMIT_AUTHOR: "Author",
                             GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
@@ -345,8 +398,8 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
                 try {
                     await sendNotification({
                         env: {
-                            BOT_API_KEY: FAKE_BOT_TOKEN,
-                            CHAT_ID: "-100123456",
+                            TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                            TELEGRAM_CHAT_ID: "-100123456",
                             GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN,
                             REPO_OWNER: "example-org",
                             REPO_NAME: "example-repo",
@@ -372,7 +425,7 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
                 assertNoSecrets(
                     formatErrorForLog(
                         caught,
-                        collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN, GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN })
+                        collectSecrets({ TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN, GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN })
                     )
                 );
             }
@@ -407,8 +460,8 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
                 try {
                     await sendNotification({
                         env: {
-                            BOT_API_KEY: FAKE_BOT_TOKEN,
-                            CHAT_ID: "-100123456",
+                            TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                            TELEGRAM_CHAT_ID: "-100123456",
                             GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN,
                             REPO_OWNER: "example-org",
                             REPO_NAME: "example-repo",
@@ -459,8 +512,8 @@ globalThis.fetch = (url, init) => realFetch(String(url).replace("https://api.tel
                 encoding: "utf8",
                 env: {
                     PATH: process.env.PATH,
-                    BOT_API_KEY: FAKE_BOT_TOKEN,
-                    CHAT_ID: "-100123456",
+                    TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                    TELEGRAM_CHAT_ID: "-100123456",
                     GIT_COMMIT_MESSAGE: "test commit",
                     GIT_COMMIT_AUTHOR: "Author",
                     GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
@@ -619,8 +672,8 @@ test("sendNotification falls back to CodeBuild git variables when the GitHub loo
                 try {
                     await sendNotification({
                         env: {
-                            BOT_API_KEY: FAKE_BOT_TOKEN,
-                            CHAT_ID: "-100123456",
+                            TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN,
+                            TELEGRAM_CHAT_ID: "-100123456",
                             GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN,
                             REPO_OWNER: "example-org",
                             REPO_NAME: "example-repo",
@@ -654,7 +707,7 @@ test("createSafeHttpError redacts secrets embedded in non-response error message
     const safe = createSafeHttpError(
         "Telegram sendMessage",
         err,
-        collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN })
+        collectSecrets({ TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN })
     );
     assert.match(safe.message, /^Telegram sendMessage failed \(ECONNRESET\):/);
     assertNoSecrets(safe.message);

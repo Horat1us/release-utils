@@ -36,7 +36,7 @@ All 13 variables below are computed and exported by the script, so they always a
 
 ## Pass-Through Variables
 
-The 20 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `BOT_API_KEY`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
+The 20 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
 
 | Group | Variables |
 | --- | --- |
