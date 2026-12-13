@@ -12,6 +12,7 @@
 
 ### Added
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
+- `telegram-notify-deploy`: `package` release type (📦) for library and package releases, accepted by `--release-type=`, `RELEASE_TYPE` and `env.json`.
 - `telegram-notify-deploy`: a failed GitHub commit lookup now falls back to `CODEBUILD_GIT_MESSAGE` / `CODEBUILD_GIT_AUTHOR` instead of aborting.
 
 ### Security

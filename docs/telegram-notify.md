@@ -32,7 +32,7 @@ Flags require `=` syntax (space-separated values are ignored).
 
 | Flag | Required | Valid Values | Rendered Output |
 | --- | --- | --- | --- |
-| `--release-type=<type>` | No (warns if unset) | `android`, `ios`, `web`, `backend`, `internal`, `telegram` | `🤖 [Mobile Android]`, `🍎 [Mobile iOS]`, `🌐 [Web]`, `⚙️ [Backend]`, `🔧 [Internal]`, `✈️ [Telegram]` |
+| `--release-type=<type>` | No (warns if unset) | `android`, `ios`, `web`, `backend`, `internal`, `telegram`, `package` | `🤖 [Mobile Android]`, `🍎 [Mobile iOS]`, `🌐 [Web]`, `⚙️ [Backend]`, `🔧 [Internal]`, `✈️ [Telegram]`, `📦 [Package]` |
 | `--environment=<env>` | No | `dev`, `test`, `staging`, `production` | `🛠️ Development`, `🧪 Test`, `🔬 Staging`, `🚀 Production` |
 
 ## Environment Variables
