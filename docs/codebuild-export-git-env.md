@@ -9,34 +9,36 @@ Exports allowlisted Git, AWS CodeBuild, and release metadata as a JSON object to
 codebuild-export-git-env > env.json
 
 # Direct script path
-./aws/codebuild/export-git-env.sh > env.json
+./aws/codebuild/export-git-env.mjs > env.json
 ```
 
-**Requirements:** `bash`, `git`, `aws` CLI, `node` (plus standard POSIX `sed` and `awk` for detached `HEAD` branch resolution). No CLI arguments or flags are accepted.
+**Requirements:** `node`, `git` and the `aws` CLI. No CLI arguments or flags are accepted.
+
+`aws/codebuild/export-git-env.sh` runs the same script; that path is deprecated and is removed in 6.0.0.
 
 ## Derived Variables
 
-All 13 variables below are computed and exported by the script, so they always appear in the JSON output (as empty strings if a lookup returns nothing, and as JSON strings even for `"true"` / `"false"`).
+All 13 variables below are computed by the script, so they always appear in the JSON output (as empty strings if a lookup returns nothing, and as JSON strings even for `"true"` / `"false"`). Trailing newlines are stripped.
 
 | Variable | Derivation |
 | --- | --- |
 | `CI` | Hardcoded `"true"` |
 | `CODEBUILD` | Hardcoded `"true"` |
-| `CODEBUILD_ACCOUNT_ID` | `aws sts get-caller-identity --query 'Account' --output text 2>/dev/null` |
-| `CODEBUILD_GIT_BRANCH` | `git symbolic-ref HEAD --short 2>/dev/null`; detached `HEAD` fallback below |
+| `CODEBUILD_ACCOUNT_ID` | `aws sts get-caller-identity --query Account --output text` |
+| `CODEBUILD_GIT_BRANCH` | `git symbolic-ref --short HEAD`; detached `HEAD` fallback below |
 | `CODEBUILD_GIT_MESSAGE` | `git log -1 --pretty=%B` |
 | `CODEBUILD_GIT_AUTHOR` | `git log -1 --pretty=%an` |
 | `CODEBUILD_GIT_AUTHOR_EMAIL` | `git log -1 --pretty=%ae` |
 | `CODEBUILD_GIT_COMMIT` | `git log -1 --pretty=%H` |
 | `CODEBUILD_GIT_SHORT_COMMIT` | `git log -1 --pretty=%h` |
-| `CODEBUILD_GIT_TAG` | `git describe --tags --exact-match 2>/dev/null` |
+| `CODEBUILD_GIT_TAG` | `git describe --tags --exact-match` |
 | `CODEBUILD_PULL_REQUEST` | `"false"`, or `<suffix>` when `CODEBUILD_GIT_BRANCH` starts with `pr-` |
-| `CODEBUILD_PROJECT` | `${CODEBUILD_BUILD_ID%:$CODEBUILD_LOG_PATH}` |
-| `CODEBUILD_BUILD_URL` | `https://$AWS_DEFAULT_REGION.console.aws.amazon.com/codebuild/home?region=$AWS_DEFAULT_REGION#/builds/$CODEBUILD_BUILD_ID/view/new` |
+| `CODEBUILD_PROJECT` | `CODEBUILD_BUILD_ID` without a trailing `:<CODEBUILD_LOG_PATH>` |
+| `CODEBUILD_BUILD_URL` | `https://<region>.console.aws.amazon.com/codebuild/home?region=<region>#/builds/<CODEBUILD_BUILD_ID>/view/new`, where the region is `AWS_DEFAULT_REGION`, else `AWS_REGION`; `""` when the region or `CODEBUILD_BUILD_ID` is unset |
 
 ## Pass-Through Variables
 
-The 26 environment variables below are forwarded only when present in `process.env`. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
+The 26 environment variables below are forwarded only when present in the environment. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
 
 | Group | Variables |
 | --- | --- |
@@ -46,10 +48,10 @@ The 26 environment variables below are forwarded only when present in `process.e
 
 ## Behavior & Notes
 
-- **Detached `HEAD` fallback:** When `git symbolic-ref HEAD --short` returns empty, `CODEBUILD_GIT_BRANCH` falls back to the first column of the second line of `git branch -a --contains HEAD` (`sed -n 2p | awk '{ printf $1 }'`) and strips a leading `remotes/origin/` prefix.
+- **Detached `HEAD` fallback:** When `HEAD` is not on a branch (the usual state in CodeBuild), `CODEBUILD_GIT_BRANCH` is the branch of `CODEBUILD_WEBHOOK_HEAD_REF` when it starts with `refs/heads/`; otherwise the first branch containing `HEAD`, local branches before `origin/*` ones (`origin/HEAD` is skipped); otherwise `""`.
 - **Pull request detection:** `CODEBUILD_PULL_REQUEST` defaults to `"false"`. If `CODEBUILD_GIT_BRANCH` matches `pr-*`, the `pr-` prefix is stripped (e.g., `pr-42` → `"42"`).
-- **Allowlisted JSON output:** Output is printed as a single-line JSON object to stdout (`JSON.stringify`) containing only keys from the 38-key allowlist (13 derived + 25 pass-through). Typically redirected to `env.json` and included in CodeBuild artifacts for [telegram-notify-deploy](telegram-notify.md).
-- **Non-fatal lookups:** `aws sts get-caller-identity` and `git describe --tags --exact-match` suppress stderr and yield `""` when unavailable (e.g., missing STS permissions or an untagged commit). The script does not set `set -e`, so it exits with `node`'s exit status (`0` on success).
+- **Allowlisted JSON output:** Output is printed as a single-line JSON object to stdout (`JSON.stringify`) containing only keys from the 39-key allowlist (13 derived + 26 pass-through). Typically redirected to `env.json` and included in CodeBuild artifacts for [telegram-notify-deploy](telegram-notify.md).
+- **Non-fatal lookups:** a failed `aws` or `git` call yields `""` and prints nothing (e.g., missing STS permissions, an untagged commit, or no git repository). The script exits `0`.
 
 ## Example
 
