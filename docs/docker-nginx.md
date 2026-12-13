@@ -34,16 +34,22 @@ docker-build-nginx [directory] [fallback_file]
 | `CODEBUILD_BUILD_NUMBER` | No | `latest` | Default `IMAGE_TAG` in CodeBuild mode when `IMAGE_TAG` is unset |
 | `AWS_DEFAULT_REGION` | No | `eu-central-1` | AWS region used for ECR registry host and login in CodeBuild mode |
 | `NGINX_BASE_PATH` | No | — | URL path prefix (e.g. `/app`) for subdirectory hosting; unset or `/` uses root-serve mode |
+| `NGINX_STATIC_CONF` | No | — | Path to your own `static.conf`, installed as `/etc/nginx/static.conf`; cannot be combined with `NGINX_BASE_PATH` |
+| `NGINX_BASE_IMAGE` | No | `docker.io/bobra/nginx:1.31.4.4@sha256:66ae…` (see below) | Base image for the build |
+| `CONTAINER_NAME` | No | `nginx` | Container `name` written to `imagedefinitions.json` |
+| `DOCKER_LOGIN`, `DOCKER_PASSWORD` | No | — | When both are non-empty, runs `docker login --username "$DOCKER_LOGIN" --password-stdin` (Docker Hub) before the build; the password goes through stdin only |
 
 ### Behavior & Notes
 
 - **Registry & tagging:**
   - When `CODEBUILD_BUILD_ID` is non-empty: resolves the AWS account ID via `aws sts get-caller-identity`, logs in with `aws ecr get-login-password`, and builds/pushes `<account>.dkr.ecr.<region>.amazonaws.com/<IMAGE_REPOSITORY>:<IMAGE_TAG>`.
   - Otherwise: builds and pushes `docker.io/<IMAGE_REPOSITORY>:<IMAGE_TAG>`.
-- **Base image & digest pinning:** Uses `docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea`, pinned by its multi-arch (`linux/amd64`, `linux/arm64`) index digest so a re-pushed tag cannot alter builds. When bumping the tag, fetch the new top-level index digest with:
+- **Validation:** `fallback_file` and `NGINX_BASE_PATH` may contain only `A-Z a-z 0-9 . _ / -`, because they are written into `sed` and `printf` in the generated Dockerfile. Invalid values, a missing `NGINX_STATIC_CONF` file, or `NGINX_STATIC_CONF` together with `NGINX_BASE_PATH` exit `1` before any `aws` or `docker` call.
+- **Base image & digest pinning:** By default uses `docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea`, pinned by its multi-arch (`linux/amd64`, `linux/arm64`) index digest so a re-pushed tag cannot alter builds. When bumping the tag, fetch the new top-level index digest with:
   ```bash
   docker buildx imagetools inspect docker.io/bobra/nginx:<tag>
   ```
+  `NGINX_BASE_IMAGE` replaces it, e.g. to try a new nginx image before a package release.
 - **Root-serve mode** (`NGINX_BASE_PATH` unset or empty after stripping a trailing `/`): switches `/etc/nginx/nginx.conf` from `php.conf` to `static.conf` and replaces `/index.html` with `/<fallback_file>` in the base image's `/etc/nginx/static.conf`.
 - **Subdirectory mode** (`NGINX_BASE_PATH` non-empty after stripping a trailing `/`, e.g. `/app` or `/app/` -> `_BASE=/app`): overwrites `/etc/nginx/static.conf` (included inside the base image's existing `server {}` block) with:
   - `include /etc/nginx/mime.types;` and `default_type application/octet-stream;`
@@ -52,12 +58,13 @@ docker-build-nginx [directory] [fallback_file]
   - `location ~* ^${_BASE}/(.+\.(jpg|jpeg|gif|png|webp|avif|ico|svg|css|js|woff|woff2|ttf|eot))$`: serves from `/static/$1` with `access_log off`, `expires 1y`, `Cache-Control: "public, immutable"`, `Vary: "Accept-Encoding"`, `gzip_static on`, and `brotli_static on`
   - `location ${_BASE}/`: serves `/static/` with SPA fallback `try_files $uri ${_BASE}/${FALLBACK_FILE};`
   - `client_max_body_size 1m;`
-- **Output artifact:** Writes `imagedefinitions.json` in the current working directory with fixed container name `"nginx"`:
+- **Custom config mode** (`NGINX_STATIC_CONF` set): copies the file into a temporary directory and passes it as the named build context `nginx-static-conf` (`--build-context`), so nothing is written into the caller's directories; the image gets it as `/etc/nginx/static.conf`, and `fallback_file` is not used. Named build contexts need BuildKit, the default builder since Docker Engine 23.0.
+- **Output artifact:** Writes `imagedefinitions.json` in the current working directory with container name `CONTAINER_NAME` (default `nginx`):
   ```json
-  [{"name":"nginx","imageUri":"<registry>/<IMAGE_REPOSITORY>:<IMAGE_TAG>"}]
+  [{"name":"<CONTAINER_NAME>","imageUri":"<registry>/<IMAGE_REPOSITORY>:<IMAGE_TAG>"}]
   ```
   Compatible with AWS CodePipeline and [`aws-ecs-deploy`](aws-ecs-deploy.md).
-- Runs with `set -ex` during build, push, and artifact generation, so any failed step exits non-zero.
+- Runs with `set -e` (no `-x` trace) during login, build, push, and artifact generation, so any failed step exits non-zero.
 
 ### Examples
 
@@ -77,4 +84,10 @@ Build for subdirectory hosting under `/cabinet`:
 
 ```bash
 NGINX_BASE_PATH=/cabinet docker-build-nginx build
+```
+
+Build with your own nginx config:
+
+```bash
+NGINX_STATIC_CONF=nginx/static.conf docker-build-nginx dist
 ```
