@@ -17,7 +17,7 @@
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
 - `docker-build` (`docker/build.sh`): remove bash xtrace (`-x`) and export/pass `DOCKER_BUILD_ARGS` by name (`--build-arg "$ARG"`) so build-arg values are not exposed in command-line arguments or build logs.
 - `aws-ecs-deploy` (`aws/ecs/deploy.sh`): remove bash xtrace (`-x`) so ECS task definition JSON (including plaintext container environment variables) is not dumped into build logs.
-- `docker-build-nginx` / `docker-start-nginx` (`docker/nginx/build.sh`, `docker/nginx/start.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
+- `docker-build-nginx` (`docker/nginx/build.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
 
 ### Changed
 - `telegram-notify-deploy`: messages are sent with link previews disabled (`link_preview_options: { is_disabled: true }`), so commit and CodeBuild links no longer add a preview card.
@@ -28,6 +28,16 @@
 - `axios` dependency: `telegram-notify-deploy` uses the built-in `fetch`, so the package has no runtime dependencies.
 - Support for Node.js older than 18: `package.json` declares `"engines": { "node": ">=18" }`.
 - `telegram-notify-deploy` no longer reads `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` by default. Node's `fetch` uses them only with `NODE_USE_ENV_PROXY=1`, available since Node.js 22.21.0 and 24.0.0.
+- `docker-start-nginx` and `docker-stop-nginx` (`docker/nginx/start.sh`, `docker/nginx/stop.sh`): local preview helpers, not CI/release tools; no known consumer uses them. To get the same container, run:
+  ```bash
+  docker build -t <name>:<tag> -f- <directory> <<'EOF'
+  FROM docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea
+  COPY . /static/
+  RUN sed -i 's/php.conf/static.conf/' /etc/nginx/nginx.conf
+  EOF
+  docker run -d -p 6543:80 --name <name> <name>:<tag>   # was docker-start-nginx
+  docker rm -f <name>                                   # was docker-stop-nginx
+  ```
 
 ### Fixed
 - `aws-ecs-deploy` (`aws/ecs/deploy.sh`): validate `imagedefinitions.json` before calling AWS ECS and let `set -e` fail directly on `aws ecs describe-task-definition` / `register-task-definition` errors.

@@ -1,6 +1,6 @@
-# Docker Nginx (`docker-build-nginx`, `docker-start-nginx`, `docker-stop-nginx`)
+# Docker Nginx (`docker-build-nginx`)
 
-Build, push, and locally run static/SPA Docker images based on `docker.io/bobra/nginx`.
+Build and push static/SPA Docker images based on `docker.io/bobra/nginx`.
 
 ## `docker-build-nginx`
 
@@ -77,96 +77,4 @@ Build for subdirectory hosting under `/cabinet`:
 
 ```bash
 NGINX_BASE_PATH=/cabinet docker-build-nginx build
-```
-
-## `docker-start-nginx`
-
-Builds a local nginx image from a static directory and starts it in the background on port `6543`.
-
-### Usage
-
-```bash
-docker-start-nginx [directory]
-
-# Direct script path
-./docker/nginx/start.sh [directory]
-```
-
-**Requirements:** `bash`, `docker`, `jq` (optional if `IMAGE_REPOSITORY` and `IMAGE_TAG` are set).
-
-### Arguments
-
-| Position | Name | Required | Default | Description |
-|---|---|---|---|---|
-| `$1` | `directory` | No | `$(pwd)` | Build context directory copied into `/static/` |
-
-### Environment Variables
-
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` (dropping `@`, digits, `-`, etc.) | Local image name and container `--name`; both default and explicit values are then stripped to `[a-zA-Z0-9_.]` |
-| `IMAGE_TAG` | No | `.version` from `./package.json` (fallback: `test` when `jq` exits non-zero) | Local image tag |
-
-### Behavior & Notes
-
-- Uses the same digest-pinned `docker.io/bobra/nginx:1.31.4.4` base image as `docker-build-nginx`, copies `[directory]` into `/static/`, and switches `/etc/nginx/nginx.conf` from `php.conf` to `static.conf`.
-- Does not push the image and does not support `fallback_file` or `NGINX_BASE_PATH`.
-- Always strips characters outside `[a-zA-Z0-9_.]` from `IMAGE_REPOSITORY` (including `/` and `-`), then tags the image `<IMAGE_REPOSITORY>:<IMAGE_TAG>` and runs:
-  ```bash
-  docker run -d -p 6543:80 --name "$IMAGE_REPOSITORY" "$IMAGE_REPOSITORY:$IMAGE_TAG"
-  ```
-- Runs with `set -ex`; fails if a container with the same name already exists (stop it first with [`docker-stop-nginx`](#docker-stop-nginx)).
-
-### Examples
-
-Build and serve `./build` at `http://localhost:6543`:
-
-```bash
-docker-start-nginx build
-```
-
-Override the container/image name and tag:
-
-```bash
-IMAGE_REPOSITORY=my_preview IMAGE_TAG=dev docker-start-nginx dist
-```
-
-## `docker-stop-nginx`
-
-Stops and removes the local nginx container started by `docker-start-nginx`.
-
-### Usage
-
-```bash
-docker-stop-nginx
-
-# Direct script path
-./docker/nginx/stop.sh
-```
-
-**Requirements:** `bash`, `docker`, `jq` (optional if `IMAGE_REPOSITORY` is set).
-
-### Environment Variables
-
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` (dropping `@`, digits, `-`, etc.) | Container name to remove; both default and explicit values are then stripped to `[a-zA-Z0-9_.]` as in `docker-start-nginx` |
-
-### Behavior & Notes
-
-- Computes the same sanitized `IMAGE_REPOSITORY` as `docker-start-nginx` and runs `docker rm -f "$IMAGE_REPOSITORY"`.
-- Runs with `set -ex`; `docker rm -f` succeeds (exits `0`) even if no container with that name exists (Docker 23+).
-
-### Examples
-
-Stop and remove the container for the current project:
-
-```bash
-docker-stop-nginx
-```
-
-Stop a container started with a custom `IMAGE_REPOSITORY`:
-
-```bash
-IMAGE_REPOSITORY=my_preview docker-stop-nginx
 ```
