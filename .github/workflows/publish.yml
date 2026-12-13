@@ -54,20 +54,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Collect commit metadata
-        run: |
-          eof="EOF_$(openssl rand -hex 16)"
-          {
-            echo "GIT_COMMIT_MESSAGE<<$eof"
-            git log -1 --format=%B
-            echo "$eof"
-            echo "GIT_COMMIT_AUTHOR<<$eof"
-            git log -1 --format=%an
-            echo "$eof"
-            echo "GIT_COMMIT_URL<<$eof"
-            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
-            echo "$eof"
-          } >> "$GITHUB_ENV"
       - name: Send the Telegram notification
         env:
           TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}

@@ -5,7 +5,7 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as util from "node:util";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
@@ -1101,4 +1101,61 @@ test("sendNotification --dry-run does not print secrets", async () => {
     assert.equal(result.dryRun, true);
     assertNoSecrets(output);
     assert.match(output, /leak \[REDACTED\] \[REDACTED\]/);
+});
+
+// Runs sendNotification with --dry-run and returns the text after the header and the tags.
+async function dryRunCommitText(options) {
+    const { result } = await captureLog(() => sendNotification({
+        argv: ["node", "telegram-notify-deploy", "--dry-run", "--release-type=package"], ...options,
+    }));
+    return result.payload.text.split("\n").slice(2).join("\n");
+}
+
+test("sendNotification fills unset commit details from git in GitHub Actions, explicit values first", async () => {
+    const sha = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0";
+    const fromGit = { sha, author: "Jane Doe", message: "feat: from git\n\nLine one\nLine two\n" };
+    const env = { GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "org/repo" };
+    const link = `<a href="https://github.com/org/repo/commit/${sha}">a1b2c3d</a>`;
+    const cases = [
+        { env, refs: ["HEAD"], lines: [`${link} · 👤 #jane_doe`, "feat: from git", "<blockquote expandable>Line one\nLine two</blockquote>"] },
+        {
+            env: { ...env, GITHUB_SHA: sha, GITHUB_SERVER_URL: "https://github.example.com", GIT_COMMIT_MESSAGE: "fix: from env" },
+            refs: [sha],
+            lines: [`<a href="https://github.example.com/org/repo/commit/${sha}">a1b2c3d</a> · 👤 #jane_doe`, "fix: from env"],
+        },
+        { env: { ...env, GITHUB_SHA: sha }, refs: [sha], fails: true, lines: [link] },
+        { env: { ...GITHUB_ENV, GITHUB_SHA: sha }, refs: [], lines: [`<a href="https://github.com/org/repo/commit/123">a1b2c3d</a> · 👤 #author`, "test commit"] },
+    ];
+    for (const { env, refs, fails, lines } of cases) {
+        const looked = [];
+        const readCommit = (ref) => {
+            looked.push(ref);
+            if (fails) {
+                throw new Error("fatal: not a git repository");
+            }
+            return fromGit;
+        };
+        assert.equal(await dryRunCommitText({ env, readCommit }), lines.join("\n"));
+        assert.deepEqual(looked, refs);
+    }
+});
+
+test("sendNotification reads the commit from a real git checkout in GitHub Actions", async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-git-"));
+    const git = (...args) => execFileSync("git", ["-c", "user.name=Jane Doe", "-c", "user.email=jane@example.com", ...args], {
+        cwd: repo, encoding: "utf8", stdio: "pipe",
+    }).trim();
+    try {
+        git("init", "-q");
+        git("commit", "-q", "--allow-empty", "-m", "feat: from git", "-m", "Line one\nLine two");
+        const sha = git("rev-parse", "HEAD");
+        const text = await dryRunCommitText({ env: { GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "org/repo" }, cwd: repo });
+        assert.equal(text, [
+            `<a href="https://github.com/org/repo/commit/${sha}">${sha.slice(0, 7)}</a> · 👤 #jane_doe`,
+            "feat: from git",
+            "<blockquote expandable>Line one\nLine two</blockquote>",
+        ].join("\n"));
+    } finally {
+        fs.rmSync(repo, { recursive: true, force: true });
+    }
 });
