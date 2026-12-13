@@ -65,6 +65,7 @@ const ALLOWED_KEYS = [
   "RELEASE_PROJECT",
   "RELEASE_URL",
   "RELEASE_URL_STYLE",
+  "META_VERSION",
 ];
 const output = {};
 for (const key of ALLOWED_KEYS) {

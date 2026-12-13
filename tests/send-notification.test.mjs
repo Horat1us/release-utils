@@ -908,6 +908,21 @@ test("sendNotification falls back to the git tag when there is no META_VERSION",
     }
 });
 
+test("sendNotification takes the AWS-mode version from env.json, then meta.json, then the git tag", async () => {
+    const envJson = { ...AWS_ENV_JSON, CODEBUILD_GIT_TAG: "v1.4.2" };
+    const cases = [
+        [{ "env.json": { ...envJson, META_VERSION: "2.0.0" }, "meta.json": { version: "3" } }, "2.0.0"],
+        [{ "env.json": { ...envJson, META_VERSION: "" }, "meta.json": { version: "1.5.0" } }, "1.5.0"],
+        [{ "env.json": { ...envJson, META_VERSION: "2.0.0" }, "meta.json": {} }, "2.0.0"],
+        [{ "env.json": envJson, "meta.json": { version: 3 } }, "v1.4.2"],
+        [{ "env.json": { ...envJson, META_VERSION: "2.0.0" } }, "2.0.0"],
+    ];
+    for (const [files, version] of cases) {
+        const text = await sendAndCapture({ env: {}, files });
+        assert.match(text.split("\n")[0], new RegExp(`</b> <code>${version}</code>$`));
+    }
+});
+
 test("sendNotification adds the build duration to the CodeBuild link and ignores invalid start times", async () => {
     const now = () => 1_700_000_000_000;
     const cases = [
