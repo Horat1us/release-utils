@@ -13,7 +13,7 @@ bash ./aws/ecs/deploy.sh
 
 Accepts no CLI arguments.
 
-**Requirements:** `bash`, `jq`, and `aws` CLI configured with credentials granting `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, and `ecs:UpdateService`.
+**Requirements:** `bash`, `jq`, and `aws` CLI configured with credentials granting `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, `ecs:UpdateService`, and `iam:PassRole` on the task definition's `taskRoleArn` and `executionRoleArn` (when configured).
 
 ## Input
 

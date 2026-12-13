@@ -13,7 +13,7 @@ release <type> [message...]
 
 **Requirements:** `node`, `git`.
 
-> **Node.js compatibility note:** `release.js` uses legacy shebang flags (`--no-warnings --experimental-modules --es-module-specifier-resolution=node`) with extensionless ESM imports (`./utils/file`, `./utils/git`, `./utils/version`, `./version`). Because `--es-module-specifier-resolution` is not supported in Node.js `>= 18`, direct execution fails on current Node.js runtimes.
+> **Node.js & OS compatibility note:** `release.js` uses legacy multi-flag shebang options (`#!/usr/bin/env node --no-warnings --experimental-modules --es-module-specifier-resolution=node`) and extensionless ESM imports (`./utils/file`, `./utils/git`, `./utils/version`, `./version`). On Linux, multi-argument `#!` lines fail before Node.js starts on any Node.js version, and `--es-module-specifier-resolution` is not supported in Node.js `>= 18` (`ERR_MODULE_NOT_FOUND` for `./utils/file`).
 
 ## Arguments
 
@@ -42,6 +42,7 @@ Node.js maps negative `process.exit()` codes modulo 256 on POSIX systems.
 | Code (POSIX) | Source | Reason |
 |---|---|---|
 | `0` | Normal exit | Release version updated and git tag created. |
+| `1` | Uncaught error | Unhandled runtime error (e.g., `git commit -am` has nothing to commit, git tag already exists, malformed JSON in `meta.json` / `package.json`, or module load failure). |
 | `-1` (`255`) | `process.exit(-1)` | Missing or invalid `<type>` (must be `major`, `minor`, or `patch`). |
 | `-2` (`254`) | `process.exit(-2)` | Git command failed when reading the latest tag (e.g., no tags exist or not a git repository). |
 | `-3` (`253`) | `process.exit(-3)` | No valid version file found and the latest git tag does not match `X.Y.Z`. |

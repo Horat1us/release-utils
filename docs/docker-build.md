@@ -26,7 +26,7 @@ All defaults below use `${VAR-default}` expansion (applied when the variable is 
 
 | Variable | Default | Description |
 |---|---|---|
-| `IMAGE_REPOSITORY` | `package.json` `.name` or `basename $(pwd)`, stripped to `[a-z/]` | Image repository name (sanitized via `sed 's/[^a-z\/]//g'`, so e.g. `example-app` becomes `exampleapp`) |
+| `IMAGE_REPOSITORY` | `package.json` `.name` or `basename $(pwd)`, stripped to `[a-z/]` (e.g. `@horat1us/release-utils` → `horatus/releaseutils`) | Image repository name; explicit values (e.g. `my-org/api`) are used as-is (only the computed default runs through `sed 's/[^a-z\/]//g'`, dropping `@`, digits, `-`, etc.) |
 | `IMAGE_TAG` | CodeBuild: `CODEBUILD_BUILD_NUMBER` (or `latest`)<br>Non-CodeBuild: `jq -r '.version' ./package.json` | Image tag |
 | `CONTAINER_NAME` | `app` | Container `name` written to `imagedefinitions.json` |
 | `DOCKER_BUILD_ARGS` | *(unset)* | Whitespace-separated list of variable names forwarded to `docker build` as `--build-arg <NAME>` |

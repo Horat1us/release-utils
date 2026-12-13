@@ -32,7 +32,7 @@ npx --package @horat1us/release-utils <command>
 | `docker-start-nginx` | `docker/nginx/start.sh` | Build and run a local nginx container for static files | [docs/docker-nginx.md](docs/docker-nginx.md#docker-start-nginx) |
 | `docker-stop-nginx` | `docker/nginx/stop.sh` | Stop and remove the local nginx container | [docs/docker-nginx.md](docs/docker-nginx.md#docker-stop-nginx) |
 | `aws-ecs-deploy` | `aws/ecs/deploy.sh` | Register a new AWS ECS task definition revision and update the service | [docs/aws-ecs-deploy.md](docs/aws-ecs-deploy.md) |
-| `release` | `release.js` | Bump semantic version (`meta.json`, `package.json`, or git tag) and tag the release | [docs/release.md](docs/release.md) |
+| `release` | `release.js` | Bump semantic version (`meta.json`, `package.json`, or git tag) and tag the release *(legacy; incompatible with Node.js >= 18)* | [docs/release.md](docs/release.md) |
 
 ## Testing
 

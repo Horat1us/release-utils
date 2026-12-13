@@ -28,7 +28,7 @@ docker-build-nginx [directory] [fallback_file]
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` | Target image repository name |
+| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` (e.g. `@horat1us/release-utils` → `horatus/releaseutils`) | Target image repository name; explicit values (e.g. `my-org/web`) are used as-is |
 | `IMAGE_TAG` | No | In CodeBuild: `CODEBUILD_BUILD_NUMBER` (fallback: `latest`); locally: `.version` from `./package.json` | Target image tag |
 | `CODEBUILD_BUILD_ID` | No | — | When non-empty, enables AWS ECR mode (resolves account via STS and runs `docker login` to ECR) |
 | `CODEBUILD_BUILD_NUMBER` | No | `latest` | Default `IMAGE_TAG` in CodeBuild mode when `IMAGE_TAG` is unset |
@@ -104,7 +104,7 @@ docker-start-nginx [directory]
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` | Local image name and container `--name`; always sanitized to `[a-zA-Z0-9_.]` |
+| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` (dropping `@`, digits, `-`, etc.) | Local image name and container `--name`; both default and explicit values are then stripped to `[a-zA-Z0-9_.]` |
 | `IMAGE_TAG` | No | `.version` from `./package.json` (fallback: `test` when `jq` exits non-zero) | Local image tag |
 
 ### Behavior & Notes
@@ -150,12 +150,12 @@ docker-stop-nginx
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` | Container name to remove; sanitized to `[a-zA-Z0-9_.]` using the same rules as `docker-start-nginx` |
+| `IMAGE_REPOSITORY` | No | `.name` from `package.json` (fallback: `basename $(pwd)`), stripped to `[a-z/]` (dropping `@`, digits, `-`, etc.) | Container name to remove; both default and explicit values are then stripped to `[a-zA-Z0-9_.]` as in `docker-start-nginx` |
 
 ### Behavior & Notes
 
 - Computes the same sanitized `IMAGE_REPOSITORY` as `docker-start-nginx` and runs `docker rm -f "$IMAGE_REPOSITORY"`.
-- Runs with `set -ex`; exits non-zero if no container with that name exists.
+- Runs with `set -ex`; `docker rm -f` succeeds (exits `0`) even if no container with that name exists (Docker 23+).
 
 ### Examples
 

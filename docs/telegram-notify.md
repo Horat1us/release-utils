@@ -61,7 +61,7 @@ All four commit/repository variables must be set to enable this mode.
 | `GIT_COMMIT_MESSAGE` | Yes | — | Commit message body. |
 | `GIT_COMMIT_AUTHOR` | Yes | — | Commit author name. |
 | `GIT_COMMIT_URL` | Yes | — | URL linked from the `Commit` label. |
-| `FAILURE` | No | `0` | Build outcome: `0` or unset renders `✅`; any non-zero number (e.g. `1`) renders `🛑`. |
+| `FAILURE` | No | `0` | Numeric build outcome (`!Number(FAILURE)`): `0` or unset renders `✅`; any non-zero number (e.g. `1`) renders `🛑`. Must be numeric—non-numeric values such as `true` evaluate as `NaN` and render `✅`. |
 
 ### AWS CodeBuild Mode — Optional GitHub Lookup
 
@@ -80,7 +80,7 @@ When all three variables below are set alongside `CODEBUILD_RESOLVED_SOURCE_VERS
 - **Exit codes:**
   - `0` — Message delivered, **or** Telegram delivery failed with a transient error after retries (logs a warning so temporary Telegram outages do not fail builds).
   - `255` (`process.exit(-1)`) — Configuration or non-transient error: invalid `--release-type` or `--environment`, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
-- **GitHub lookup fallback:** In AWS CodeBuild mode, if the optional GitHub commit lookup fails or returns incomplete data, a warning is logged and the script falls back to `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` from `./env.json`.
+- **GitHub lookup fallback:** In AWS CodeBuild mode, if the optional GitHub commit lookup throws, a warning is logged; if it succeeds without both `author.name` and `message`, it falls back silently. In either case, the script falls back to `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` from `./env.json` only when both are set (otherwise the commit section is omitted).
 - **Secret redaction:** `BOT_API_KEY` (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings and error logs. Raw `fetch` error internals are stripped.
 - **HTML formatting & truncation:** Messages use Telegram `parse_mode: "HTML"`. Project name, commit author, and commit message are HTML-escaped. Commit messages over 3000 characters are truncated to 2999 characters + `…` (preserving UTF-16 surrogate pairs) and rendered inside `<blockquote expandable>`.
 
@@ -101,15 +101,23 @@ Configure `BOT_API_KEY`, `CHAT_ID` (and optionally `GITHUB_AUTH_TOKEN`, `REPO_OW
 ### GitHub Actions
 
 ```yaml
+- name: Collect commit metadata
+  if: always()
+  run: |
+    {
+      echo "GIT_COMMIT_MESSAGE<<GIT_COMMIT_MESSAGE_EOF"
+      git log -1 --format=%B
+      echo "GIT_COMMIT_MESSAGE_EOF"
+    } >> "$GITHUB_ENV"
+    echo "GIT_COMMIT_AUTHOR=$(git log -1 --format=%an)" >> "$GITHUB_ENV"
+    echo "GIT_COMMIT_URL=https://github.com/${{ github.repository }}/commit/${{ github.sha }}" >> "$GITHUB_ENV"
+
 - name: Notify Telegram
   if: always()
   env:
     BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
     CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     GITHUB_REPOSITORY: ${{ github.repository }}
-    GIT_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-    GIT_COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
-    GIT_COMMIT_URL: ${{ github.event.head_commit.url }}
     FAILURE: ${{ job.status != 'success' && 1 || 0 }}
   run: telegram-notify-deploy --release-type=web --environment=staging
 ```
