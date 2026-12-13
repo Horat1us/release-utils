@@ -53,8 +53,11 @@ docker-build-nginx [directory] [fallback_file]
 - **Root-serve mode** (`NGINX_BASE_PATH` unset or empty after stripping a trailing `/`): switches `/etc/nginx/nginx.conf` from `php.conf` to `static.conf` and replaces `/index.html` with `/<fallback_file>` in the base image's `/etc/nginx/static.conf`.
 - **Subdirectory mode** (`NGINX_BASE_PATH` non-empty after stripping a trailing `/`, e.g. `/app` or `/app/` -> `_BASE=/app`): overwrites `/etc/nginx/static.conf` (included inside the base image's existing `server {}` block) with:
   - `include /etc/nginx/mime.types;` and `default_type application/octet-stream;`
-  - `location = ${_BASE}`: serves `/${FALLBACK_FILE}` directly from `/static` (`try_files /${FALLBACK_FILE} =404;`)
+  - `location = ${_BASE}`: serves `/${FALLBACK_FILE}` directly from `/static` (`try_files /${FALLBACK_FILE} =404;`) with `Cache-Control: "no-cache"`
+  - `location = ${_BASE}/${FALLBACK_FILE}`: serves `/static/${FALLBACK_FILE}` with `Cache-Control: "no-cache"`, also when it is the SPA fallback for another route; a stale fallback page would load hashed chunks that a new image no longer has
   - `location ~* ^${_BASE}/.+\.(map|log)$`: denies access (`deny all;`)
+  - `location ~* ^${_BASE}/(.+\.html)$`: serves from `/static/$1` with `Cache-Control: "no-cache"`
+  - `location ~* ^${_BASE}/(.+\.json)$`: serves from `/static/$1` with `Cache-Control: $json_cache_control` from the base image's `nginx.conf`, as root-serve mode does: `no-cache`, or `public, max-age=31536000, immutable` for a request with a `?v=` query. An `NGINX_BASE_IMAGE` must define that `map` (`docker.io/bobra/nginx` 1.31.4.2 and later do), or nginx does not start
   - `location ~* ^${_BASE}/(.+\.(jpg|jpeg|gif|png|webp|avif|ico|svg|css|js|woff|woff2|ttf|eot))$`: serves from `/static/$1` with `access_log off`, `expires 1y`, `Cache-Control: "public, immutable"`, `Vary: "Accept-Encoding"`, `gzip_static on`, and `brotli_static on`
   - `location ${_BASE}/`: serves `/static/` with SPA fallback `try_files $uri ${_BASE}/${FALLBACK_FILE};`
   - `client_max_body_size 1m;`
