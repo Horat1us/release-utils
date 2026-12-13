@@ -250,6 +250,17 @@ export const toHashtag = (value) => {
 
 const COMMIT_SHA_IN_URL = /\/commit\/([0-9a-f]{7,40})/i;
 
+// `42s`, `2m 14s` or `1h 5m`.
+const formatDuration = (ms) => {
+    const seconds = Math.floor(ms / 1000);
+    if (seconds < 60) {
+        return `${seconds}s`;
+    }
+    return seconds < 3600
+        ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+        : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
+};
+
 export const sendNotification = async ({
     env = process.env,
     argv = process.argv,
@@ -257,6 +268,7 @@ export const sendNotification = async ({
     telegramApiBaseUrl = "https://api.telegram.org",
     githubApiBaseUrl = "https://api.github.com",
     sleep = defaultSleep,
+    now = Date.now,
 } = {}) => {
     const args = parseArguments(argv);
     const secrets = collectSecrets(env);
@@ -386,10 +398,17 @@ export const sendNotification = async ({
             author,
             commitMessage,
             buildNumber,
-            buildUrl;
+            buildUrl,
+            branch,
+            tag,
+            duration,
+            runLink,
+            repoUrl,
+            headCommit,
+            prevCommit;
 
         switch (source) {
-            case "aws":
+            case "aws": {
                 isSucceed = variables.CODEBUILD_BUILD_SUCCEEDING === "1";
                 project = (variables.CODEBUILD_PROJECT || "").split(":")[0];
 
@@ -417,7 +436,20 @@ export const sendNotification = async ({
                 shortCommit = variables.CODEBUILD_GIT_SHORT_COMMIT || commitId || variables.CODEBUILD_GIT_COMMIT;
                 buildNumber = variables.CODEBUILD_BUILD_NUMBER;
                 buildUrl = variables.CODEBUILD_BUILD_URL;
+
+                branch = variables.CODEBUILD_GIT_BRANCH === "HEAD" ? undefined : variables.CODEBUILD_GIT_BRANCH;
+                tag = variables.CODEBUILD_GIT_TAG;
+                const elapsed = now() - Number(variables.CODEBUILD_START_TIME);
+                if (elapsed >= 0 && elapsed < 24 * 60 * 60 * 1000) {
+                    duration = formatDuration(elapsed);
+                }
+                if (repoOwner && repoName) {
+                    repoUrl = `https://github.com/${repoOwner}/${repoName}`;
+                }
+                headCommit = commitId || variables.CODEBUILD_GIT_COMMIT;
+                prevCommit = variables.CODEBUILD_WEBHOOK_PREV_COMMIT;
                 break;
+            }
 
             case "github":
                 isSucceed = !Number(env.FAILURE);
@@ -426,16 +458,32 @@ export const sendNotification = async ({
                 author = env.GIT_COMMIT_AUTHOR;
                 commitMessage = env.GIT_COMMIT_MESSAGE;
                 shortCommit = env.GITHUB_SHA;
+
+                if (env.GITHUB_REF_TYPE === "tag") {
+                    tag = env.GITHUB_REF_NAME;
+                } else {
+                    branch = env.GITHUB_REF_NAME;
+                }
+                repoUrl = `${env.GITHUB_SERVER_URL || "https://github.com"}/${env.GITHUB_REPOSITORY}`;
+                if (env.GITHUB_RUN_ID) {
+                    const runUrl = `${repoUrl}/actions/runs/${env.GITHUB_RUN_ID}`;
+                    const runNumber = env.GITHUB_RUN_NUMBER ? ` #${escapeHtml(env.GITHUB_RUN_NUMBER)}` : "";
+                    runLink = `<a href="${escapeHtml(runUrl)}">GitHub Actions${runNumber}</a>`;
+                }
+                headCommit = env.GITHUB_SHA;
+                prevCommit = env.GITHUB_EVENT_BEFORE;
                 break;
         }
 
         const fromEnvJson = variables || {};
         project = fromEnvJson.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT || project;
-        shortCommit = (shortCommit || url?.match(COMMIT_SHA_IN_URL)?.[1])?.slice(0, 7);
+        const urlCommit = url?.match(COMMIT_SHA_IN_URL)?.[1];
+        shortCommit = (shortCommit || urlCommit)?.slice(0, 7);
+        headCommit = headCommit || urlCommit;
 
         const statusTag = isSucceed ? "#success" : "#failed";
         const projectTag = toHashtag(project);
-        const version = variables && variables.META_VERSION;
+        const version = (variables && variables.META_VERSION) || tag;
         const header = `${isSucceed ? "✅" : "🛑"} ${statusTag} · <b>${projectTag || escapeHtml(project)}</b>`
             + (version ? ` <code>${escapeHtml(String(version))}</code>` : "");
 
@@ -450,6 +498,9 @@ export const sendNotification = async ({
         }
 
         const commitLine = [];
+        if (branch) {
+            commitLine.push(`<code>${escapeHtml(branch)}</code>`);
+        }
         if (shortCommit && url) {
             commitLine.push(`<a href="${escapeHtml(url)}">${escapeHtml(shortCommit)}</a>`);
         }
@@ -466,7 +517,14 @@ export const sendNotification = async ({
 
         const ciLine = [];
         if (buildNumber && buildUrl) {
-            ciLine.push(`AWS <a href="${buildUrl}">CodeBuild #${buildNumber}</a>.`);
+            ciLine.push(`AWS <a href="${escapeHtml(buildUrl)}">CodeBuild #${escapeHtml(String(buildNumber))}</a>`
+                + (duration ? ` (${duration})` : ""));
+        }
+        if (runLink) {
+            ciLine.push(runLink);
+        }
+        if (repoUrl && headCommit && prevCommit && !/^0+$/.test(prevCommit) && prevCommit !== headCommit) {
+            ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
         }
 
         return [
