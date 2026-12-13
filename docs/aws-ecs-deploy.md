@@ -11,7 +11,7 @@ aws-ecs-deploy [--cluster <name>] [--task-family <name>] [--service <name>] [--r
 ./aws/ecs/deploy.mjs [options]
 ```
 
-**Requirements:** Node.js `>= 18.3`, and the `aws` CLI configured with credentials granting `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, `ecs:UpdateService`, and `iam:PassRole` on the task definition's `taskRoleArn` and `executionRoleArn` (when configured). `bash` and `jq` are no longer needed.
+**Requirements:** Node.js `>= 18.3`, and the `aws` CLI configured with credentials granting `ecs:DescribeTaskDefinition`, `ecs:RegisterTaskDefinition`, `ecs:UpdateService`, and `iam:PassRole` on the task definition's `taskRoleArn` and `executionRoleArn` (when configured).
 
 ## Options
 
