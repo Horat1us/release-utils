@@ -23,6 +23,11 @@
 - `package.json` gets a `files` allowlist (`release.js`, `utils/`, `aws/`, `docker/`), so the npm package ships only the bin scripts and their modules plus `package.json`, `README.md` and `LICENSE`; `tests/`, `.github/` and `CHANGELOG.md` are no longer published.
 - Repository moved to [horat1us-oss/release-utils](https://github.com/horat1us-oss/release-utils); `package.json` `repository`, `bugs` and `homepage` point there. The npm package name is unchanged.
 
+### Removed
+- `axios` dependency: `telegram-notify-deploy` uses the built-in `fetch`, so the package has no runtime dependencies.
+- Support for Node.js older than 18: `package.json` declares `"engines": { "node": ">=18" }`.
+- `telegram-notify-deploy` no longer reads `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` by default. Node's `fetch` uses them only with `NODE_USE_ENV_PROXY=1`, available since Node.js 22.21.0 and 24.0.0.
+
 ### Fixed
 - `aws-ecs-deploy` (`aws/ecs/deploy.sh`): validate `imagedefinitions.json` before calling AWS ECS and let `set -e` fail directly on `aws ecs describe-task-definition` / `register-task-definition` errors.
 

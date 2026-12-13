@@ -6,8 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as util from "node:util";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import axios from "axios";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
     collectSecrets,
@@ -23,6 +22,8 @@ const SCRIPT_PATH = path.resolve(__dirname, "../utils/send-notification.mjs");
 const FAKE_BOT_TOKEN = "123456789:AAFake_Secret+Token.With$RegexChars-999";
 const FAKE_GH_TOKEN = "example-bot:ghp_FakeSecretGitHubToken1234567890";
 const FAKE_GH_TOKEN_B64 = Buffer.from(FAKE_GH_TOKEN, "utf-8").toString("base64");
+// A dropped socket surfaces as ECONNRESET or as undici's UND_ERR_SOCKET, depending on timing and platform.
+const SOCKET_DROP = "(?:ECONNRESET|UND_ERR_SOCKET)";
 
 async function withMockServer(handler, fn) {
     const server = http.createServer(handler);
@@ -97,26 +98,26 @@ test("redactSecrets masks exact bot token, GitHub token (raw + base64), and stru
     assert.ok(redacted.includes("/home/bot-runner/work/index.mjs:20:3"), `Unrelated path was mangled: ${redacted}`);
 });
 
-test("formatErrorForLog does not dump AxiosError internals even if an un-wrapped AxiosError is passed", async (t) => {
+test("formatErrorForLog does not dump fetch error internals even if an un-wrapped fetch error is passed", async (t) => {
     await withMockServer(
         (req, res) => {
             res.socket.destroy();
         },
         async (baseUrl) => {
-            let rawAxiosError;
+            let rawFetchError;
             try {
-                await axios.post(`${baseUrl}/bot${FAKE_BOT_TOKEN}/sendMessage`, { text: "hi" });
+                await fetch(`${baseUrl}/bot${FAKE_BOT_TOKEN}/sendMessage`, { method: "POST", body: "{}" });
             } catch (err) {
-                rawAxiosError = err;
+                rawFetchError = err;
             }
 
-            assert.ok(rawAxiosError && rawAxiosError.isAxiosError, "Expected real AxiosError");
-            t.diagnostic(`raw AxiosError inspect includes token: ${util.inspect(rawAxiosError).includes(FAKE_BOT_TOKEN)}`);
+            assert.ok(rawFetchError instanceof TypeError && rawFetchError.cause, "Expected real fetch error with a cause");
+            t.diagnostic(`raw fetch error inspect includes token: ${util.inspect(rawFetchError).includes(FAKE_BOT_TOKEN)}`);
 
             const secrets = collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN });
-            const logged = formatErrorForLog(rawAxiosError, secrets);
+            const logged = formatErrorForLog(rawFetchError, secrets);
             assertNoSecrets(logged);
-            assert.ok(!logged.includes("_currentRequest"));
+            assert.ok(!logged.includes(baseUrl));
         }
     );
 });
@@ -164,7 +165,7 @@ test("sendNotification succeeds in GitHub mode and posts expected Telegram paylo
     );
 });
 
-test("sendNotification does not leak BOT_API_KEY when Telegram drops connection (ECONNRESET / socket hang up)", async () => {
+test("sendNotification does not leak BOT_API_KEY when Telegram drops connection", async () => {
     let requests = 0;
     const { warnings, restore } = captureWarnings();
     await withMockServer(
@@ -191,11 +192,9 @@ test("sendNotification does not leak BOT_API_KEY when Telegram drops connection 
             assert.equal(caught.transient, true);
             assertNoSecrets(warnings.join("\n"));
             assert.ok(caught instanceof Error, "Expected rejection");
-            assert.equal(caught.isAxiosError, undefined);
-            assert.equal(caught.config, undefined);
-            assert.equal(caught.request, undefined);
+            assert.equal(caught.cause, undefined);
             assert.equal(caught.response, undefined);
-            assert.match(caught.message, /^Telegram sendMessage failed \(ECONNRESET\):/);
+            assert.match(caught.message, new RegExp(`^Telegram sendMessage failed \\(${SOCKET_DROP}\\):`));
             assertNoSecrets(util.inspect(caught, { depth: null }));
             assertNoSecrets(formatErrorForLog(caught, collectSecrets({ BOT_API_KEY: FAKE_BOT_TOKEN })));
         }
@@ -342,7 +341,7 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
                 assert.match(warnings.join("\n"), /GitHub getCommitInfo failed \(HTTP 401.*Bad credentials/);
                 assertNoSecrets(warnings.join("\n"));
                 assert.ok(caught instanceof Error);
-                assert.equal(caught.isAxiosError, undefined);
+                assert.equal(caught.cause, undefined);
                 assert.match(caught.message, /Telegram sendMessage failed \(HTTP 401/);
                 assertNoSecrets(util.inspect(caught, { depth: null }));
                 assertNoSecrets(
@@ -403,10 +402,10 @@ test("sendNotification does not leak GITHUB_AUTH_TOKEN when GitHub getCommitInfo
 
                 // The GitHub lookup is optional: its failure is a warning, then the mock drops the Telegram request too.
                 assert.equal(requestSeen, true, "Expected mock server to receive the request");
-                assert.match(warnings.join("\n"), /GitHub getCommitInfo failed \(ECONNRESET\):/);
+                assert.match(warnings.join("\n"), new RegExp(`GitHub getCommitInfo failed \\(${SOCKET_DROP}\\):`));
                 assertNoSecrets(warnings.join("\n"));
                 assert.ok(caught instanceof Error);
-                assert.match(caught.message, /^Telegram sendMessage failed \(ECONNRESET\):/);
+                assert.match(caught.message, new RegExp(`^Telegram sendMessage failed \\(${SOCKET_DROP}\\):`));
                 assertNoSecrets(util.inspect(caught, { depth: null }));
             }
         );
@@ -419,19 +418,22 @@ test("CLI entrypoint (including via symlink) exits 0 with a warning and zero tok
     const deadPort = await getUnusedLocalPort();
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-bin-"));
     const symlinkPath = path.join(tmpDir, "telegram-notify-deploy");
+    // fetch ignores HTTP(S)_PROXY, so the child process sends Telegram requests to a closed local port instead.
+    const preloadPath = path.join(tmpDir, "dead-telegram.mjs");
 
     try {
         fs.symlinkSync(SCRIPT_PATH, symlinkPath);
+        fs.writeFileSync(preloadPath, `const realFetch = globalThis.fetch;
+globalThis.fetch = (url, init) => realFetch(String(url).replace("https://api.telegram.org", "http://127.0.0.1:${deadPort}"), init);
+`);
 
         const result = spawnSync(
             process.execPath,
-            [symlinkPath, "--release-type=backend"],
+            ["--import", pathToFileURL(preloadPath).href, symlinkPath, "--release-type=backend"],
             {
                 encoding: "utf8",
                 env: {
                     PATH: process.env.PATH,
-                    HTTPS_PROXY: `http://127.0.0.1:${deadPort}`,
-                    HTTP_PROXY: `http://127.0.0.1:${deadPort}`,
                     BOT_API_KEY: FAKE_BOT_TOKEN,
                     CHAT_ID: "-100123456",
                     GIT_COMMIT_MESSAGE: "test commit",
@@ -490,7 +492,8 @@ test("sendNotification retries once after Telegram resets the connection", async
 
             assert.equal(requests, 2);
             assert.deepEqual(delays, [1000]);
-            assert.deepEqual(warnings, ["Telegram sendMessage: attempt 1/3 failed (ECONNRESET), retrying in 1s"]);
+            assert.equal(warnings.length, 1);
+            assert.match(warnings[0], new RegExp(`^Telegram sendMessage: attempt 1/3 failed \\(${SOCKET_DROP}\\), retrying in 1s$`));
         }
     );
 });
