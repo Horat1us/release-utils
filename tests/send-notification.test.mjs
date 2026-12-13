@@ -1046,3 +1046,53 @@ test("sendNotification rejects an invalid release URL or style as a non-transien
         );
     }
 });
+
+// Runs fn while collecting what it prints with console.log.
+async function captureLog(fn) {
+    const lines = [];
+    const original = console.log;
+    console.log = (...args) => lines.push(args.join(" "));
+    try {
+        return { result: await fn(), output: lines.join("\n") };
+    } finally {
+        console.log = original;
+    }
+}
+
+test("sendNotification --dry-run prints the payload normal mode sends, sends nothing and needs no bot key", async () => {
+    const cases = [
+        { env: { ...GITHUB_ENV, RELEASE_URL: "https://example.com/release", RELEASE_URL_STYLE: "button" } },
+        {
+            env: { GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN, REPO_OWNER: "example-org", REPO_NAME: "site" },
+            files: { "env.json": { ...AWS_ENV_JSON, CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe12345678" } },
+            githubCommit: { html_url: "https://github.com/example-org/site/commit/f00dbabe12345678", author: { name: "Jane Doe" }, message: "fix: guard callback" },
+        },
+    ];
+    for (const options of cases) {
+        const sent = await sendAndCapturePayload(options);
+        const { result, output } = await captureLog(() => sendAndCapturePayload({
+            ...options,
+            env: { ...options.env, TELEGRAM_BOT_API_KEY: "" },
+            args: ["--dry-run"],
+        }));
+        assert.equal(result, undefined, "Telegram received a request");
+        assert.deepEqual(JSON.parse(output), sent);
+    }
+});
+
+test("sendNotification --dry-run still rejects an invalid configuration", async () => {
+    await assert.rejects(
+        sendNotification({ env: { ...GITHUB_ENV, TELEGRAM_BOT_API_KEY: "" }, argv: ["node", "telegram-notify-deploy", "--dry-run", "--release-type=mobile"] }),
+        /Invalid release type "mobile"/
+    );
+});
+
+test("sendNotification --dry-run does not print secrets", async () => {
+    const { result, output } = await captureLog(() => sendNotification({
+        env: { ...GITHUB_ENV, GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN, GIT_COMMIT_MESSAGE: `leak ${FAKE_BOT_TOKEN} ${FAKE_GH_TOKEN}` },
+        argv: ["node", "telegram-notify-deploy", "--dry-run"],
+    }));
+    assert.equal(result.dryRun, true);
+    assertNoSecrets(output);
+    assert.match(output, /leak \[REDACTED\] \[REDACTED\]/);
+});

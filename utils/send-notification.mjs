@@ -90,7 +90,7 @@ const BACKOFF_MS = [1000, 3000];
 const MAX_SERVER_WAIT_MS = 30_000;
 
 // Reads a TELEGRAM_* variable, falling back to its legacy name until 6.0.0. Warnings name variables, never values.
-const readTelegramVariable = (env, name, legacyName) => {
+const readTelegramVariable = (env, name, legacyName, required = true) => {
     const value = (env[name] || "").trim();
     const legacyValue = (env[legacyName] || "").trim();
     if (value && legacyValue) {
@@ -98,10 +98,10 @@ const readTelegramVariable = (env, name, legacyName) => {
     } else if (legacyValue) {
         console.warn(`Warning: ${legacyName} is deprecated and will be removed in 6.0.0; use ${name} instead.`);
     }
-    if (!value && !legacyValue) {
+    if (!value && !legacyValue && required) {
         throw new Error(`Missing required environment variable ${name}`);
     }
-    return value || legacyValue;
+    return value || legacyValue || undefined;
 };
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -236,6 +236,9 @@ const parseArguments = (argv = process.argv) => {
         if (arg === '--silent' || arg.startsWith('--silent=')) {
             parsed.silent = arg.split('=')[1] ?? 'always';
         }
+        if (arg === '--dry-run') {
+            parsed.dryRun = true;
+        }
     }
     
     return parsed;
@@ -290,8 +293,9 @@ export const sendNotification = async ({
 } = {}) => {
     const args = parseArguments(argv);
     const secrets = collectSecrets(env);
-    const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY");
-    const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", "CHAT_ID");
+    // Under --dry-run nothing is sent: no bot key is needed, and a missing chat ID is left out of the payload.
+    const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY", !args.dryRun);
+    const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", "CHAT_ID", !args.dryRun);
 
     // CLI, then the process environment (never env.json), then `non-prod`. An empty value counts as unset.
     const silentValue = args.silent || (env.TELEGRAM_SILENT || "").trim() || "non-prod";
@@ -366,19 +370,25 @@ export const sendNotification = async ({
     }
 
     async function sendMessage({ message, silent, replyMarkup }) {
+        const payload = {
+            "chat_id": chatId,
+            "parse_mode": "HTML",
+            "text": message,
+            "link_preview_options": { "is_disabled": true },
+            "disable_notification": silent || undefined,
+            "reply_markup": replyMarkup,
+        };
+        if (args.dryRun) {
+            console.log(redactSecrets(JSON.stringify(payload, null, 2), secrets));
+            return { dryRun: true, payload };
+        }
+
         const url = `${telegramApiBaseUrl.replace(/\/+$/, "")}/bot${apiKey}/sendMessage`;
 
         const data = await withRetry("Telegram sendMessage", () => requestJson(url, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                "chat_id": chatId,
-                "parse_mode": "HTML",
-                "text": message,
-                "link_preview_options": { "is_disabled": true },
-                "disable_notification": silent || undefined,
-                "reply_markup": replyMarkup,
-            }),
+            body: JSON.stringify(payload),
         }), { sleep, secrets });
 
         return validateResponse(data);
