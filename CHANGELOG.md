@@ -14,12 +14,16 @@
 - `telegram-notify-deploy`: 10 s request timeout; up to 3 attempts on network errors, HTTP 429 (honoring `retry_after` / `Retry-After`; a requested wait over 30 s stops retrying) and 5xx. A retried message may rarely be delivered twice.
 - `telegram-notify-deploy`: `package` release type (📦) for library and package releases, accepted by `--release-type=`, `RELEASE_TYPE` and `env.json`.
 - `telegram-notify-deploy`: a failed GitHub commit lookup now falls back to `CODEBUILD_GIT_MESSAGE` / `CODEBUILD_GIT_AUTHOR` instead of aborting.
+- `docker-build-nginx`: `CONTAINER_NAME` (default `nginx`), `NGINX_BASE_IMAGE` (overrides the digest-pinned base image) and `NGINX_STATIC_CONF` (installs your own file as `/etc/nginx/static.conf`, through a BuildKit named build context, without writing into your directories).
+- `docker-build` and `docker-build-nginx`: when `DOCKER_LOGIN` and `DOCKER_PASSWORD` are both set, log in to Docker Hub with `--password-stdin` before the build.
 
 ### Security
 - `telegram-notify-deploy` (`utils/send-notification.mjs`): prevent `BOT_API_KEY` and `GITHUB_AUTH_TOKEN` leaks on failed HTTP requests by wrapping Axios errors into safe `Error` instances, removing `response.config.url` from `validateResponse()`, and redacting secrets in the top-level error handler.
 - `docker-build` (`docker/build.sh`): remove bash xtrace (`-x`) and export/pass `DOCKER_BUILD_ARGS` by name (`--build-arg "$ARG"`) so build-arg values are not exposed in command-line arguments or build logs.
 - `aws-ecs-deploy` (`aws/ecs/deploy.sh`): remove bash xtrace (`-x`) so ECS task definition JSON (including plaintext container environment variables) is not dumped into build logs.
 - `docker-build-nginx` (`docker/nginx/build.sh`): pin the `docker.io/bobra/nginx:1.31.4.4` base image by its multi-arch (`linux/amd64`, `linux/arm64`) index digest, so a re-pushed tag cannot change the image builds use.
+- `docker-build-nginx` (`docker/nginx/build.sh`): remove bash xtrace (`-x`) and quote expansions; `FALLBACK_FILE` and `NGINX_BASE_PATH` may contain only `A-Z a-z 0-9 . _ / -`, so they cannot inject into the generated Dockerfile's `sed` / `printf`.
+- `docker-build` and `docker-build-nginx`: the `DOCKER_PASSWORD` login passes the password through stdin only, never in command-line arguments or logs.
 
 ### Changed
 - `telegram-notify-deploy`: messages are sent with link previews disabled (`link_preview_options: { is_disabled: true }`), so commit and CodeBuild links no longer add a preview card.

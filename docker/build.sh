@@ -30,6 +30,10 @@ fi;
 
 set -e;
 
+if [[ -n $DOCKER_LOGIN && -n $DOCKER_PASSWORD ]]; then
+    printf '%s' "$DOCKER_PASSWORD" | docker login --username "$DOCKER_LOGIN" --password-stdin
+fi
+
 BUILD_ARGS=()
 for ARG in $DOCKER_BUILD_ARGS; do
     [[ -n ${!ARG+x} ]] && export "$ARG"
