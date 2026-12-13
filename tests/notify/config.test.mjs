@@ -34,10 +34,10 @@ test("collectSecrets lists the bot key and the GitHub token in every form they c
 test("parseArguments reads every flag, and rejects --dry-run with a value", () => {
     assert.deepEqual(parse(
         "--release-type=web", "--environment=staging", "--tags=a,b", "--project=site",
-        "--url=https://example.com/?a=1&b=2", "--url-style=button", "--actor=j=doe", "--dry-run"
+        "--url=https://example.com/?a=1&b=2", "--url-style=button", "--actor=j=doe", "--commit=v1.2", "--dry-run"
     ), {
         releaseType: "web", environment: "staging", tags: "a,b", project: "site",
-        url: "https://example.com/?a=1&b=2", urlStyle: "button", actor: "j=doe", dryRun: true,
+        url: "https://example.com/?a=1&b=2", urlStyle: "button", actor: "j=doe", commit: "v1.2", dryRun: true,
     });
     assert.deepEqual(parse(), {});
     for (const [args, silent] of [[["--silent"], "always"], [["--silent=never"], "never"]]) {

@@ -20,7 +20,8 @@ export const withGitHubCommit = (env, cwd, readCommit) => {
             console.warn("Warning: could not read the git commit (is the repository checked out?); sending without commit details");
         }
     }
-    const sha = env.GITHUB_SHA || commit.sha;
+    // git's full SHA first, so a ref (`HEAD`, a tag) links to the commit.
+    const sha = commit.sha || env.GITHUB_SHA;
     const url = sha && env.GITHUB_REPOSITORY
         ? `${env.GITHUB_SERVER_URL || "https://github.com"}/${env.GITHUB_REPOSITORY}/commit/${sha}`
         : undefined;

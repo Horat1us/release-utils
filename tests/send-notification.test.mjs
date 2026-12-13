@@ -288,6 +288,20 @@ test("the 5.x import path still exports the seven names, and redactSecrets defau
     }
 });
 
+test("sendNotification reports --commit, then RELEASE_COMMIT, instead of GITHUB_SHA", async () => {
+    const [head, other, flag] = ["a".repeat(40), "b".repeat(40), "c".repeat(40)];
+    for (const [args, expected] of [[[], other], [[`--commit=${flag}`], flag]]) {
+        const looked = [];
+        const { result } = await captureLog(() => sendNotification({
+            env: { GITHUB_ACTIONS: "true", GITHUB_REPOSITORY: "org/repo", GITHUB_SHA: head, RELEASE_COMMIT: other, RELEASE_TYPE: "backend" },
+            argv: [...ARGV, ...args, "--dry-run"],
+            readCommit: (ref) => { looked.push(ref); return { sha: ref, author: "Bot", message: "chore: release" }; },
+        }));
+        assert.deepEqual(looked, [expected]);
+        assert.ok(result.payload.text.includes(`<a href="https://github.com/org/repo/commit/${expected}">${expected.slice(0, 7)}</a>`));
+    }
+});
+
 test("sendNotification reads the commit with git in GitHub Actions, and stays in GitHub mode when that fails", async () => {
     const sha = "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0";
     const looked = [];

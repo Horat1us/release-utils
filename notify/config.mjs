@@ -70,6 +70,9 @@ export const parseArguments = (argv = process.argv) => {
         if (arg.startsWith('--url=')) {
             parsed.url = arg.slice('--url='.length);
         }
+        if (arg.startsWith('--commit=')) {
+            parsed.commit = arg.slice('--commit='.length);
+        }
         if (arg.startsWith('--actor=')) {
             parsed.actor = arg.slice('--actor='.length);
         }

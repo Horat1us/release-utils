@@ -21,6 +21,11 @@ export const sendNotification = async ({
     readCommit = readGitCommit,
 } = {}) => {
     const args = parseArguments(argv);
+    // The commit to report replaces GITHUB_SHA everywhere: git lookup, hash, link and Diff. AWS CodeBuild mode ignores it.
+    const commit = args.commit || env.RELEASE_COMMIT;
+    if (commit) {
+        env = { ...env, GITHUB_SHA: commit };
+    }
     // Also under --dry-run: the lookup is local and read-only, so the preview matches a real run.
     if (env.GITHUB_ACTIONS === "true") {
         env = withGitHubCommit(env, cwd, readCommit);
