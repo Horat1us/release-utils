@@ -4,9 +4,8 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
-
-const TELEGRAM_BOT_PATH_PATTERN = /(\/bot)(\d+:[A-Za-z0-9_-]+)/g;
-const AUTH_HEADER_PATTERN = /((?:proxy-)?authorization\s*[:=]\s*(?:basic|bearer|token)\s+)([^\s'"\\,;]+)/gi;
+import { redactSecrets as redact, createSafeHttpError as createError, formatErrorForLog as formatError } from "./redact.mjs";
+import { requestJson, withRetry as retry, sleep as defaultSleep } from "./http.mjs";
 
 export const collectSecrets = (env = process.env) => {
     const candidates = new Set();
@@ -38,57 +37,11 @@ export const collectSecrets = (env = process.env) => {
     return Array.from(candidates).sort((a, b) => b.length - a.length);
 };
 
-export const redactSecrets = (input, secrets = collectSecrets()) => {
-    let text = typeof input === "string" ? input : String(input);
-
-    for (const secret of secrets) {
-        if (secret) {
-            text = text.split(secret).join("[REDACTED]");
-        }
-    }
-
-    return text
-        .replace(TELEGRAM_BOT_PATH_PATTERN, "$1[REDACTED]")
-        .replace(AUTH_HEADER_PATTERN, "$1[REDACTED]");
-};
-
-export const createSafeHttpError = (context, error, secrets = collectSecrets()) => {
-    let message;
-
-    if (error && error.response) {
-        const { status, statusText, data } = error.response;
-        const detail = data && typeof data === "object"
-            ? (typeof data.description === "string" ? data.description
-                : (typeof data.message === "string" ? data.message : ""))
-            : "";
-        const statusPart = `HTTP ${status}${statusText ? ` ${statusText}` : ""}`;
-        message = `${context} failed (${statusPart})${detail ? `: ${detail}` : ""}`;
-    } else {
-        const code = error && typeof error.code === "string" ? error.code : "";
-        const detail = error && typeof error.message === "string" && error.message.length > 0
-            ? error.message
-            : "Unknown error";
-        message = `${context} failed${code ? ` (${code})` : ""}: ${detail}`;
-    }
-
-    return new Error(redactSecrets(message, secrets));
-};
-
-export const formatErrorForLog = (error, secrets = collectSecrets()) => {
-    if (error instanceof Error) {
-        const summary = error.stack || `${error.name}: ${error.message}`;
-        return redactSecrets(summary, secrets);
-    }
-    return redactSecrets(String(error), secrets);
-};
-
-const REQUEST_TIMEOUT_MS = 10_000;
-const TRANSIENT_CODES = [
-    "ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "ENOTFOUND", "EPIPE",
-    "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
-];
-const BACKOFF_MS = [1000, 3000];
-const MAX_SERVER_WAIT_MS = 30_000;
+// Keep the 5.x import path with the default secrets; removed in 6.0.0.
+export const redactSecrets = (input, secrets = collectSecrets()) => redact(input, secrets);
+export const createSafeHttpError = (context, error, secrets = collectSecrets()) => createError(context, error, secrets);
+export const formatErrorForLog = (error, secrets = collectSecrets()) => formatError(error, secrets);
+export const withRetry = (context, request, options = {}) => retry(context, request, { ...options, secrets: options.secrets ?? collectSecrets() });
 
 // Reads a TELEGRAM_* variable, falling back to its legacy name until 6.0.0. Warnings name variables, never values.
 const readTelegramVariable = (env, name, legacyName, required = true) => {
@@ -105,85 +58,6 @@ const readTelegramVariable = (env, name, legacyName, required = true) => {
     return value || legacyValue || undefined;
 };
 
-const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// fetch reports network failures as "fetch failed" with the real code on `cause`, and a timeout as a
-// TimeoutError. Keep only the code and message, so no URL, header or cause reaches the caller.
-const toNetworkError = (error) => {
-    if (error && error.name === "TimeoutError") {
-        return Object.assign(new Error(`timeout of ${REQUEST_TIMEOUT_MS}ms exceeded`), { code: "ETIMEDOUT" });
-    }
-    const source = error && error.cause instanceof Error ? error.cause : error;
-    const message = source && typeof source.message === "string" ? source.message : "Unknown error";
-    return Object.assign(new Error(message), { code: source ? source.code : undefined });
-};
-
-// Resolves with the parsed JSON body; a non-2xx status rejects with a plain `response` for retries and logs.
-const requestJson = async (url, init) => {
-    let response;
-    let text;
-    try {
-        response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-        text = await response.text();
-    } catch (error) {
-        throw toNetworkError(error);
-    }
-
-    let data = text;
-    try {
-        data = JSON.parse(text);
-    } catch {}
-
-    if (!response.ok) {
-        const error = new Error(`HTTP ${response.status}`);
-        error.response = {
-            status: response.status,
-            statusText: response.statusText,
-            headers: Object.fromEntries(response.headers),
-            data,
-        };
-        throw error;
-    }
-    return data;
-};
-
-const isTransientError = (error) => {
-    const status = error && error.response && error.response.status;
-    if (status) {
-        return status === 429 || status >= 500;
-    }
-    return Boolean(error) && TRANSIENT_CODES.includes(error.code);
-};
-
-const getServerWaitMs = (error) => {
-    const response = error && error.response;
-    const seconds = Number.parseInt(
-        response?.data?.parameters?.retry_after ?? response?.headers?.["retry-after"],
-        10
-    );
-    return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : undefined;
-};
-
-export const withRetry = async (context, request, { attempts = 3, sleep = defaultSleep, secrets } = {}) => {
-    for (let attempt = 1; ; attempt++) {
-        try {
-            return await request();
-        } catch (error) {
-            if (!isTransientError(error)) {
-                throw createSafeHttpError(context, error, secrets);
-            }
-            const delay = getServerWaitMs(error) ?? BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length) - 1];
-            if (attempt >= attempts || delay > MAX_SERVER_WAIT_MS) {
-                const wrapped = createSafeHttpError(context, error, secrets);
-                wrapped.transient = true;
-                throw wrapped;
-            }
-            const reason = error.response ? `HTTP ${error.response.status}` : error.code;
-            console.warn(`${context}: attempt ${attempt}/${attempts} failed (${reason}), retrying in ${delay / 1000}s`);
-            await sleep(delay);
-        }
-    }
-};
 
 const RELEASE_TYPES = {
     'android': { emoji: '🤖' },
@@ -669,10 +543,10 @@ if (isDirectExecution()) {
         .then(() => process.exit(0))
         .catch(error => {
             if (error && error.transient === true) {
-                console.warn(`Warning: notification not sent after retries: ${redactSecrets(error.message)}`);
+                console.warn(`Warning: notification not sent after retries: ${redactSecrets(error.message, collectSecrets())}`);
                 process.exit(0);
             }
-            console.error(formatErrorForLog(error));
+            console.error(formatErrorForLog(error, collectSecrets()));
             process.exit(-1);
         });
 }
