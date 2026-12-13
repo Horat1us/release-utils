@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-import * as version from "./version";
+import * as version from "./version.mjs";
 
 export function update(replacer) {
     let file = path.join(process.cwd(), 'meta.json');
@@ -21,7 +21,7 @@ export function update(replacer) {
     }
     meta.version = replacer(meta.version);
 
-    fs.writeFileSync(file, JSON.stringify(meta, undefined, 2));
+    fs.writeFileSync(file, JSON.stringify(meta, undefined, 2) + "\n");
     console.log(`update ${file}`);
 
     return meta.version;

@@ -1,7 +1,7 @@
-#!/usr/bin/env node --no-warnings --experimental-modules --es-module-specifier-resolution=node
-import * as file from "./utils/file";
-import * as git from "./utils/git";
-import * as version from "./utils/version";
+#!/usr/bin/env node
+import * as file from "./utils/file.mjs";
+import * as git from "./utils/git.mjs";
+import * as version from "./utils/version.mjs";
 
 const releaseTypes = ['major', 'minor', 'patch'];
 const releaseArg = process.argv[2];
@@ -9,7 +9,7 @@ const releaseArg = process.argv[2];
 const section = releaseTypes.findIndex((t) => t === releaseArg);
 if (section === -1) {
     console.error(`Invalid Release Type: ` + releaseTypes.join(', '));
-    process.exit(-1);
+    process.exit(1);
 }
 
 let replacer = version.update.bind(undefined, section);
@@ -20,14 +20,14 @@ if (newVersion === false) {
     } catch (error) {
         if (error.status) {
             console.error(error.toString());
-            process.exit(-2);
+            process.exit(2);
         }
         throw error;
     }
 
     if (newVersion === false) {
         console.error(`No file or git tag to update!`);
-        process.exit(-3);
+        process.exit(3);
     }
 
     newVersion = replacer(newVersion);

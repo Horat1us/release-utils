@@ -3,10 +3,10 @@
   "version": "4.14.1",
   "description": "",
   "type": "module",
-  "main": "./release.js",
+  "main": "./release.mjs",
   "scripts": {
     "test": "node --test",
-    "start": "./release.js"
+    "start": "./release.mjs"
   },
   "repository": {
     "type": "git",
@@ -19,7 +19,7 @@
   },
   "homepage": "https://github.com/horat1us-oss/release-utils#readme",
   "bin": {
-    "release": "release.js",
+    "release": "release.mjs",
     "docker-build": "docker/build.sh",
     "docker-build-nginx": "docker/nginx/build.sh",
     "telegram-notify-deploy": "utils/send-notification.mjs",
@@ -30,7 +30,7 @@
     "node": ">=18"
   },
   "files": [
-    "release.js",
+    "release.mjs",
     "utils/",
     "aws/",
     "docker/"
