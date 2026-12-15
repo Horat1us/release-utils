@@ -43,6 +43,7 @@ const ALLOWED_KEYS = [
     "RELEASE_URL",
     "RELEASE_URL_STYLE",
     "RELEASE_ACTOR",
+    "RELEASE_STATUS",
     "META_VERSION",
 ];
 

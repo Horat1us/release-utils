@@ -9,11 +9,16 @@
 - CodeBuild displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name.
 - If you import `notify/config.mjs` directly, `RELEASE_TYPES` entries no longer have an `emoji` property. Only `android` and `ios` have a `platform` label. `ENVIRONMENTS.production` no longer has an `emoji` property. The other environments retain theirs.
 - `telegram-notify-deploy` reads Telegram credentials only from `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID`. The deprecated fallbacks `BOT_API_KEY` and `CHAT_ID`, and their deprecation warnings, are removed. Rename `BOT_API_KEY` to `TELEGRAM_BOT_API_KEY` and `CHAT_ID` to `TELEGRAM_CHAT_ID`; without them the notifier exits with a configuration error naming the missing variable (#55). A leftover `BOT_API_KEY` is still redacted from output.
+- If you import `notify/format.mjs` or the sources directly, `DeployContext.isSucceed` is now `status`, one of `success`, `failed`, `cancelled` or `superseded`.
 
 Preview the [message format](docs/telegram-notify.md#message-format) in CI with `telegram-notify-deploy --dry-run --release-type=package --environment=production` before updating consumers.
 
 ### Added
 - `telegram-notify-deploy` accepts `--organization` or `RELEASE_ORGANIZATION` to override the organization hashtag without changing repository links or commit lookups. `codebuild-export-git-env` forwards `RELEASE_ORGANIZATION` to `env.json`.
+- `telegram-notify-deploy` reports cancelled and superseded runs with `--status=<status>` / `RELEASE_STATUS`: `success` (or `succeeded`), `failed` (or `failure`), `cancelled` (or `canceled`) and `superseded`, case-insensitive, so a workflow can pass `${{ job.status }}` as it is. The header shows ⏹️ or ⏭️ and the classification line starts with `#cancelled` or `#superseded`. These runs are silent whenever a successful run would be; failures stay loud. `skipped` sends nothing and exits `0`, even without Telegram credentials; any other value exits `255`. Read from `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_STATUS` through to `env.json`. Without a status, `FAILURE` (GitHub) and `CODEBUILD_BUILD_SUCCEEDING` (CodeBuild) decide as before (#105).
+
+### Deprecated
+- `FAILURE` for `telegram-notify-deploy`: use `RELEASE_STATUS` (e.g. `RELEASE_STATUS: ${{ job.status }}`). It still works when no status is set, but setting it prints a warning, and so does setting both (the status wins).
 
 ### Fixed
 - CodeBuild shows `CODEBUILD_GIT_MESSAGE` even when the artifact lacks `CODEBUILD_GIT_AUTHOR` and GitHub provides no commit details.

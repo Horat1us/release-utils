@@ -34,10 +34,10 @@ test("collectSecrets lists the bot key and the GitHub token in every form they c
 test("parseArguments reads every flag, and rejects --dry-run with a value", () => {
     assert.deepEqual(parse(
         "--release-type=web", "--environment=staging", "--tags=a,b", "--project=site",
-        "--url=https://example.com/?a=1&b=2", "--url-style=button", "--actor=j=doe", "--commit=v1.2", "--dry-run"
+        "--url=https://example.com/?a=1&b=2", "--url-style=button", "--actor=j=doe", "--commit=v1.2", "--status=Cancelled", "--dry-run"
     ), {
         releaseType: "web", environment: "staging", tags: "a,b", project: "site",
-        url: "https://example.com/?a=1&b=2", urlStyle: "button", actor: "j=doe", commit: "v1.2", dryRun: true,
+        url: "https://example.com/?a=1&b=2", urlStyle: "button", actor: "j=doe", commit: "v1.2", status: "Cancelled", dryRun: true,
     });
     assert.deepEqual(parse(), {});
     for (const [args, silent] of [[["--silent"], "always"], [["--silent=never"], "never"]]) {
@@ -174,3 +174,47 @@ test("shared maps warn about unknown keys and keep the supported routes", () => 
     assert.match(warnings[1], /TELEGRAM_THREAD_MAP.*type\.desktop/);
     assert.match(warnings[2], /TELEGRAM_THREAD_MAP.*type\.android\.production/);
 });
+
+// Every accepted status value, in any case, and the status it means.
+const statusValueCases = [
+    ["success", "success"], ["Succeeded", "success"],
+    ["failed", "failed"], ["FAILURE", "failed"],
+    ["cancelled", "cancelled"], ["Canceled", "cancelled"],
+    ["superseded", "superseded"],
+    ["skipped", "skipped"],
+];
+for (const [value, status] of statusValueCases) {
+    test(`resolveReleaseConfig reads the status "${value}" as ${status}`, () => {
+        const { result, warnings } = withWarnings(() => resolveReleaseConfig({ releaseType: "web", status: value }, {}));
+        assert.equal(result.status, status);
+        assert.deepEqual(warnings, []);
+    });
+}
+
+test("resolveReleaseConfig takes the status from variables, then the flag, then the environment", () => {
+    const resolve = (args, env, variables) => withWarnings(() => resolveReleaseConfig({ releaseType: "web", ...args }, env, variables)).result.status;
+    assert.equal(resolve({ status: "failed" }, { RELEASE_STATUS: "canceled" }, { RELEASE_STATUS: "superseded" }), "superseded");
+    assert.equal(resolve({ status: "failed" }, { RELEASE_STATUS: "canceled" }), "failed");
+    assert.equal(resolve({}, { RELEASE_STATUS: "canceled" }), "cancelled");
+    assert.equal(resolve({}, { RELEASE_STATUS: "  " }), undefined);
+    assert.equal(resolve({}, {}), undefined);
+});
+
+test("resolveReleaseConfig rejects an unknown status", () => {
+    assert.throws(() => resolveReleaseConfig({ releaseType: "web", status: "done" }, {}), /Invalid release status "done"/);
+});
+
+const failureWarningCases = [
+    { name: "FAILURE alone", args: {}, env: { FAILURE: "1" }, warnings: [/^Warning: FAILURE is deprecated; use RELEASE_STATUS instead\.$/] },
+    { name: "FAILURE with --status", args: { status: "failed" }, env: { FAILURE: "0" }, warnings: [/^Warning: both RELEASE_STATUS and deprecated FAILURE are set; using RELEASE_STATUS\./] },
+    { name: "FAILURE with RELEASE_STATUS", args: {}, env: { FAILURE: "0", RELEASE_STATUS: "cancelled" }, warnings: [/^Warning: both RELEASE_STATUS and deprecated FAILURE are set/] },
+    { name: "an empty FAILURE", args: {}, env: { FAILURE: "" }, warnings: [] },
+];
+for (const { name, args, env, warnings } of failureWarningCases) {
+    test(`resolveReleaseConfig warns about ${name} without printing a value`, () => {
+        const result = withWarnings(() => resolveReleaseConfig({ releaseType: "web", ...args }, env));
+        assert.equal(result.warnings.length, warnings.length);
+        warnings.forEach((pattern, i) => assert.match(result.warnings[i], pattern));
+        assert.ok(!result.warnings.join("\n").includes("cancelled"));
+    });
+}

@@ -51,7 +51,7 @@ export function loadContext(env) {
         runUrl = `${repoUrl}/actions/runs/${env.GITHUB_RUN_ID}`;
     }
     return {
-        isSucceed: !Number(env.FAILURE),
+        status: Number(env.FAILURE) ? "failed" : "success",
         organization: name ? owner : undefined,
         project: name || owner,
         tag,

@@ -54,7 +54,7 @@ const getCommitInfo = async (authToken, commitSha, repoOwner, repoName, { env, g
  * @returns {Promise<DeployContext>}
  */
 export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now, secrets }) {
-    const isSucceed = variables.CODEBUILD_BUILD_SUCCEEDING === "1";
+    const status = variables.CODEBUILD_BUILD_SUCCEEDING === "1" ? "success" : "failed";
     const project = env.REPO_NAME || (variables.CODEBUILD_PROJECT || "").split(":")[0];
     let commitUrl, author, commitMessage, durationMs, repoUrl;
 
@@ -98,7 +98,7 @@ export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now
     const prevCommit = variables.CODEBUILD_WEBHOOK_PREV_COMMIT;
 
     return {
-        isSucceed, organization: repoOwner, project, version: variables.META_VERSION, tag, branch, commitUrl, author, commitMessage,
+        status, organization: repoOwner, project, version: variables.META_VERSION, tag, branch, commitUrl, author, commitMessage,
         shortCommit, headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs,
     };
 }

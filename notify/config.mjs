@@ -19,6 +19,14 @@ const SILENT_MODES = ['non-prod', 'never', 'on-success', 'always'];
 const SILENT_ALIASES = { 'false': 'never', '0': 'never', 'true': 'always', '1': 'always' };
 export const NON_PRODUCTION = ['dev', 'test', 'staging'];
 const URL_STYLES = ['link', 'button'];
+// Accepted `--status` / `RELEASE_STATUS` values (case-insensitive) and the status each one means. `skipped` sends nothing.
+const STATUS_VALUES = {
+    success: 'success', succeeded: 'success',
+    failed: 'failed', failure: 'failed',
+    cancelled: 'cancelled', canceled: 'cancelled',
+    superseded: 'superseded',
+    skipped: 'skipped',
+};
 
 export const collectSecrets = (env = process.env) => {
     const candidates = new Set();
@@ -82,6 +90,9 @@ export const parseArguments = (argv = process.argv) => {
         }
         if (arg.startsWith('--actor=')) {
             parsed.actor = arg.slice('--actor='.length);
+        }
+        if (arg.startsWith('--status=')) {
+            parsed.status = arg.slice('--status='.length);
         }
         if (arg.startsWith('--url-style=')) {
             parsed.urlStyle = arg.split('=')[1];
@@ -209,13 +220,33 @@ const resolveReleaseUrl = (args, env, fromEnvJson = {}) => {
     return url ? { url, style } : undefined;
 };
 
+// The release status from env.json, then the flag, then the variable; undefined when unset, so the source decides.
+// The deprecated FAILURE only triggers a warning here. Warnings name variables, never values.
+const resolveStatus = (args, env, fromEnvJson = "") => {
+    const value = (fromEnvJson || args.status || env.RELEASE_STATUS || "").trim();
+    if ((env.FAILURE || "").trim()) {
+        console.warn(value
+            ? "Warning: both RELEASE_STATUS and deprecated FAILURE are set; using RELEASE_STATUS. Remove FAILURE."
+            : "Warning: FAILURE is deprecated; use RELEASE_STATUS instead.");
+    }
+    if (!value) {
+        return undefined;
+    }
+    const status = STATUS_VALUES[value.toLowerCase()];
+    if (!status) {
+        throw new Error(`Error: Invalid release status "${value}". Valid statuses: ${Object.keys(STATUS_VALUES).join(', ')}`);
+    }
+    return status;
+};
+
 export const resolveReleaseConfig = (args, env, variables = {}) => {
     const releaseType = resolveReleaseType(args, env, variables.RELEASE_TYPE);
     const environment = resolveEnvironment(args, env, variables.RELEASE_ENVIRONMENT);
     const releaseUrl = resolveReleaseUrl(args, env, variables);
+    const status = resolveStatus(args, env, variables.RELEASE_STATUS);
     const tags = variables.RELEASE_TAGS || args.tags || env.RELEASE_TAGS || "";
     const organization = variables.RELEASE_ORGANIZATION || args.organization || env.RELEASE_ORGANIZATION;
     const project = variables.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT;
     const actor = variables.RELEASE_ACTOR || args.actor || env.RELEASE_ACTOR;
-    return { releaseType, environment, releaseUrl, tags, organization, project, actor };
+    return { releaseType, environment, releaseUrl, status, tags, organization, project, actor };
 };
