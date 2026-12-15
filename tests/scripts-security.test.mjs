@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 
-const EXPORT_GIT_ENV_SCRIPT = path.join(ROOT_DIR, "aws/codebuild/export-git-env.sh");
+const EXPORT_GIT_ENV_SCRIPT = path.join(ROOT_DIR, "aws/codebuild/export-git-env.mjs");
 const DOCKER_BUILD_SCRIPT = path.join(ROOT_DIR, "docker/build.sh");
 const ECS_DEPLOY_SCRIPT = path.join(ROOT_DIR, "aws/ecs/deploy.mjs");
 const DOCKER_BUILD_NGINX_SCRIPT = path.join(ROOT_DIR, "docker/nginx/build.sh");
@@ -18,7 +18,7 @@ function writeExecutable(filePath, content) {
     fs.writeFileSync(filePath, content, { mode: 0o755 });
 }
 
-test("export-git-env.sh exports only allowlisted metadata and excludes secrets", () => {
+test("export-git-env.mjs exports only allowlisted metadata and excludes secrets", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-export-env-"));
     const stubBin = path.join(tmpDir, "bin");
     const repoDir = path.join(tmpDir, "repo");
@@ -57,7 +57,7 @@ test("export-git-env.sh exports only allowlisted metadata and excludes secrets",
         };
 
         const result = spawnSync(
-            "bash",
+            process.execPath,
             [EXPORT_GIT_ENV_SCRIPT],
             {
                 cwd: repoDir,
