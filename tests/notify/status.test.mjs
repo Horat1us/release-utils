@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 
 import { sendNotification } from "../../notify/index.mjs";
 import { captureWarnings } from "./helpers.mjs";
@@ -98,3 +101,23 @@ for (const { name, env, header, warns } of fallbackCases) {
         assert.equal(warnings.length, warns ? 1 : 0, warnings.join("\n"));
     });
 }
+
+test("in CodeBuild mode the env.json status wins over CODEBUILD_BUILD_SUCCEEDING", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-status-"));
+    const log = console.log;
+    const lines = [];
+    console.log = (...parts) => lines.push(parts.join(" "));
+    try {
+        fs.writeFileSync(path.join(dir, "env.json"), JSON.stringify({
+            CODEBUILD_BUILD_SUCCEEDING: "1", CODEBUILD_PROJECT: "site:1", CODEBUILD_GIT_MESSAGE: "feat: x", CODEBUILD_GIT_AUTHOR: "Jane",
+            RELEASE_TYPE: "web", RELEASE_ENVIRONMENT: "test", RELEASE_STATUS: "superseded",
+        }));
+        await sendNotification({ env: {}, cwd: dir, argv: ["node", "telegram-notify-deploy", "--dry-run"] });
+    } finally {
+        console.log = log;
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+    const { text } = JSON.parse(lines.join("\n"));
+    assert.ok(text.startsWith("⏭️🧪"), text);
+    assert.ok(text.includes("#superseded · #web · #test"), text);
+});

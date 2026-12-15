@@ -32,17 +32,11 @@ export const sendNotification = async ({
     }
     const secrets = collectSecrets(env);
 
-    let release, context;
     // GitHub Actions always uses GitHub mode, so a failed git lookup only leaves the commit details out.
-    if (env.GITHUB_REPOSITORY && (env.GITHUB_ACTIONS === "true"
-        || (env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR && env.GIT_COMMIT_URL))) {
-        release = resolveReleaseConfig(args, env);
-        context = loadGitHubContext(env);
-    } else {
-        const variables = await readVariables(cwd);
-        release = resolveReleaseConfig(args, env, variables);
-        context = await loadAwsContext(variables, env, { githubApiBaseUrl, sleep, now, secrets });
-    }
+    const githubMode = env.GITHUB_REPOSITORY && (env.GITHUB_ACTIONS === "true"
+        || (env.GIT_COMMIT_MESSAGE && env.GIT_COMMIT_AUTHOR && env.GIT_COMMIT_URL));
+    const variables = githubMode ? undefined : await readVariables(cwd);
+    const release = resolveReleaseConfig(args, env, variables);
 
     // A skipped run sends nothing, so it needs no Telegram credentials.
     if (release.status === "skipped") {
@@ -50,6 +44,10 @@ export const sendNotification = async ({
         return { skipped: true };
     }
     const telegram = resolveTelegramConfig(args, env);
+
+    const context = githubMode
+        ? loadGitHubContext(env)
+        : await loadAwsContext(variables, env, { githubApiBaseUrl, sleep, now, secrets });
 
     const payload = buildPayload({ ...context, status: release.status ?? context.status }, { ...telegram, ...release });
     return await sendMessage(payload, { apiKey: telegram.apiKey, dryRun: telegram.dryRun, telegramApiBaseUrl, sleep, secrets });
