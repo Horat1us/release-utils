@@ -120,7 +120,7 @@ const validateEnvironment = (environment) => {
 
 const parseThreadId = (value, source) => {
     if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
-        throw new Error(`Invalid ${source}: expected a positive integer thread ID`);
+        throw new Error(`Error: Invalid ${source}: expected a positive integer thread ID`);
     }
     return Number(value);
 };
@@ -129,13 +129,13 @@ const parseThreadMap = (value) => {
     const topics = new Map();
     const seen = new Set();
     for (const entry of value.split(/\s*,\s*|\s+/)) {
-        const match = /^([\w-]+(?:\.[\w-]+)?):([^:]+)$/.exec(entry);
+        const match = /^([\w-]+(?:\.[\w-]+)*):([^:]+)$/.exec(entry);
         if (!match) {
-            throw new Error("Invalid TELEGRAM_THREAD_MAP entry: expected key:id");
+            throw new Error("Error: Invalid TELEGRAM_THREAD_MAP entry: expected key:id");
         }
         const [, key, rawId] = match;
         if (seen.has(key)) {
-            throw new Error(`Duplicate TELEGRAM_THREAD_MAP key "${key}"`);
+            throw new Error(`Error: Duplicate TELEGRAM_THREAD_MAP key "${key}"`);
         }
         seen.add(key);
         const id = parseThreadId(rawId, `TELEGRAM_THREAD_MAP entry for "${key}"`);

@@ -159,7 +159,7 @@ export function buildPayload(context, config) {
         ?? config.threadMap?.get('default');
     return {
         "chat_id": chatId,
-        ...(threadId !== undefined && { message_thread_id: threadId }),
+        "message_thread_id": threadId,
         "parse_mode": "HTML",
         "text": message,
         "link_preview_options": { "is_disabled": true },

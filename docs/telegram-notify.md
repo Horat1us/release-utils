@@ -53,7 +53,7 @@ AWS CodeBuild #42 (2m 14s) · Diff · Open
 
 ## CLI Flags
 
-Use `=` between a flag and its value. Only `--silent` and `--dry-run` may stand alone. A bare `--thread-id` fails validation.
+Use `=` between a flag and its value. The CLI ignores space-separated values, so `--thread-id 11` leaves the flag without a value and fails validation. Use `--thread-id=11`. Only `--silent` and `--dry-run` may stand alone.
 
 | Flag | Required | Valid Values | Rendered Output |
 | --- | --- | --- | --- |
