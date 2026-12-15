@@ -46,32 +46,34 @@ test("parseArguments reads every flag, and rejects --dry-run with a value", () =
     assert.throws(() => parse("--dry-run=true"), /--dry-run does not take a value/);
 });
 
-test("resolveTelegramConfig prefers TELEGRAM_* variables and falls back to the deprecated names with a warning", () => {
-    const key = FAKE_BOT_TOKEN;
-    const legacyKey = "987654321:Legacy+Secret_Token";
-    const deprecated = [/^Warning: BOT_API_KEY is deprecated .* use TELEGRAM_BOT_API_KEY/, /^Warning: CHAT_ID is deprecated .* use TELEGRAM_CHAT_ID/];
-    const cases = [
-        { env: { TELEGRAM_BOT_API_KEY: key, TELEGRAM_CHAT_ID: "-1" }, warnings: [] },
-        { env: { BOT_API_KEY: key, CHAT_ID: "-1" }, warnings: deprecated },
-        {
-            env: { TELEGRAM_BOT_API_KEY: ` ${key} `, BOT_API_KEY: ` ${legacyKey} `, TELEGRAM_CHAT_ID: "-1", CHAT_ID: "-2" },
-            warnings: [/^Warning: both TELEGRAM_BOT_API_KEY and deprecated BOT_API_KEY are set; using TELEGRAM_BOT_API_KEY\./, /^Warning: both TELEGRAM_CHAT_ID and deprecated CHAT_ID are set/],
-        },
-        { env: { TELEGRAM_BOT_API_KEY: "  ", BOT_API_KEY: key, TELEGRAM_CHAT_ID: "", CHAT_ID: "-1" }, warnings: deprecated },
-    ];
-    for (const { env, warnings: expected } of cases) {
-        const { result, warnings } = withWarnings(() => resolveTelegramConfig({}, env));
-        assert.equal(result.apiKey, key);
-        assert.equal(result.chatId, "-1");
-        assert.equal(warnings.length, expected.length, warnings.join("\n"));
-        expected.forEach((pattern, i) => assert.match(warnings[i], pattern));
-        for (const value of Object.values(env).map((v) => v.trim()).filter(Boolean)) {
-            assert.ok(!warnings.join("\n").includes(value), "A warning printed a value");
+const TELEGRAM_CASES = [
+    { name: "TELEGRAM_* variables work without warnings", env: { TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN, TELEGRAM_CHAT_ID: "-1" } },
+    { name: "TELEGRAM_* variables are trimmed", env: { TELEGRAM_BOT_API_KEY: ` ${FAKE_BOT_TOKEN} `, TELEGRAM_CHAT_ID: " -1 " } },
+    { name: "only BOT_API_KEY fails naming TELEGRAM_BOT_API_KEY", env: { BOT_API_KEY: FAKE_BOT_TOKEN, TELEGRAM_CHAT_ID: "-1" }, error: /^Error: Missing required environment variable TELEGRAM_BOT_API_KEY$/ },
+    { name: "only CHAT_ID fails naming TELEGRAM_CHAT_ID", env: { TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN, CHAT_ID: "-1" }, error: /^Error: Missing required environment variable TELEGRAM_CHAT_ID$/ },
+    { name: "blank TELEGRAM_* variables count as unset even when the old names are set", env: { TELEGRAM_BOT_API_KEY: "  ", BOT_API_KEY: FAKE_BOT_TOKEN, TELEGRAM_CHAT_ID: "", CHAT_ID: "-1" }, error: /^Error: Missing required environment variable TELEGRAM_BOT_API_KEY$/ },
+];
+
+for (const { name, env, error } of TELEGRAM_CASES) {
+    test(`resolveTelegramConfig: ${name}`, () => {
+        const { result, warnings } = withWarnings(() => (error ? assert.throws(() => resolveTelegramConfig({}, env), error) : resolveTelegramConfig({}, env)));
+        assert.deepEqual(warnings, []);
+        if (!error) {
+            assert.equal(result.apiKey, FAKE_BOT_TOKEN);
+            assert.equal(result.chatId, "-1");
         }
+    });
+}
+
+test("resolveTelegramConfig under --dry-run needs no key and leaves out a missing chat ID", () => {
+    assert.deepEqual(resolveTelegramConfig({ dryRun: true }, { BOT_API_KEY: FAKE_BOT_TOKEN, CHAT_ID: "-1" }), { apiKey: undefined, chatId: undefined, silentMode: "non-prod", dryRun: true });
+});
+
+test("collectSecrets still redacts a leftover BOT_API_KEY that is no longer read", () => {
+    const secrets = collectSecrets({ BOT_API_KEY: ` ${FAKE_BOT_TOKEN}+x ` });
+    for (const form of [` ${FAKE_BOT_TOKEN}+x `, `${FAKE_BOT_TOKEN}+x`, encodeURIComponent(`${FAKE_BOT_TOKEN}+x`)]) {
+        assert.ok(secrets.includes(form), `Missing ${form}`);
     }
-    assert.throws(() => resolveTelegramConfig({}, { TELEGRAM_CHAT_ID: "-1" }), /^Error: Missing required environment variable TELEGRAM_BOT_API_KEY$/);
-    assert.throws(() => resolveTelegramConfig({}, { TELEGRAM_BOT_API_KEY: key }), /^Error: Missing required environment variable TELEGRAM_CHAT_ID$/);
-    assert.deepEqual(resolveTelegramConfig({ dryRun: true }, {}), { apiKey: undefined, chatId: undefined, silentMode: "non-prod", dryRun: true });
 });
 
 test("resolveTelegramConfig takes the silent mode from --silent, then TELEGRAM_SILENT, then non-prod", () => {
