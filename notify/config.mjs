@@ -29,7 +29,7 @@ export const collectSecrets = (env = process.env) => {
         }
     };
 
-    // BOT_API_KEY is no longer read, but a stale token left in the environment must still be redacted.
+    // BOT_API_KEY is not read as a credential, but a stale token left in the environment must still be redacted.
     for (const botApiKey of [env.TELEGRAM_BOT_API_KEY, env.BOT_API_KEY]) {
         if (typeof botApiKey === "string" && botApiKey.trim().length > 0) {
             const trimmed = botApiKey.trim();
