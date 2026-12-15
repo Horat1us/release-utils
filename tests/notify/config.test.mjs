@@ -142,3 +142,32 @@ test("resolveReleaseConfig takes the release URL and style from variables, then 
     }
     assert.throws(() => resolve({}, { RELEASE_URL: "https://example.com", RELEASE_URL_STYLE: "banner" }), /Invalid release URL style "banner"/);
 });
+
+test("thread IDs are positive integers and malformed or duplicate map entries fail", () => {
+    const resolve = (env, ...args) => resolveTelegramConfig(parse("--dry-run", ...args), env);
+    for (const id of ["0", "01", "-1", "1.5", "1e2", "abc", "9007199254740993"]) {
+        assert.throws(() => resolve({}, `--thread-id=${id}`), /Invalid --thread-id/);
+        assert.throws(() => resolve({ TELEGRAM_THREAD_ID: id }), /Invalid TELEGRAM_THREAD_ID/);
+        assert.throws(() => resolve({ TELEGRAM_THREAD_MAP: `test:${id}` }), /Invalid TELEGRAM_THREAD_MAP/);
+    }
+    for (const flag of ["--thread-id", "--thread-id=", "--thread-id=2=3"]) {
+        assert.throws(() => resolve({}, flag), /Invalid --thread-id/);
+    }
+    for (const map of [
+        "test", "test:", ":1", "test:1:2", "type.:1", ".type:1", "type..android:1",
+        "test:1,", "test:1,,dev:2", "test:1 test:2", "type.web:1,type.web:2",
+    ]) {
+        assert.throws(() => resolve({ TELEGRAM_THREAD_MAP: map }), /TELEGRAM_THREAD_MAP/, map);
+    }
+});
+
+test("shared maps warn about unknown keys and keep the supported routes", () => {
+    const { warnings, result } = withWarnings(() => resolveTelegramConfig({ dryRun: true }, {
+        TELEGRAM_THREAD_MAP: " preview:2, type.desktop:4 production:7,type.android.production:5 ",
+    }));
+    assert.deepEqual(result.threadMap, new Map([["production", 7]]));
+    assert.equal(warnings.length, 3);
+    assert.match(warnings[0], /TELEGRAM_THREAD_MAP.*preview/);
+    assert.match(warnings[1], /TELEGRAM_THREAD_MAP.*type\.desktop/);
+    assert.match(warnings[2], /TELEGRAM_THREAD_MAP.*type\.android\.production/);
+});

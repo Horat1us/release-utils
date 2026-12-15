@@ -60,11 +60,17 @@ test("prints the same JSON as the Bash script", (t) => {
         RELEASE_ACTOR: "jdoe",
         META_VERSION: "1.4.2",
         TELEGRAM_BOT_API_KEY: "SUPER_SECRET_TOKEN",
+        TELEGRAM_THREAD_ID: "11",
+        TELEGRAM_THREAD_MAP: "production:22",
     };
 
     const expected = run("bash", [BASH_SCRIPT], repo, env).stdout;
-    assert.equal(run("node", [SCRIPT], repo, env).stdout, expected);
-    assert.equal(JSON.parse(expected).CODEBUILD_GIT_MESSAGE, "feat: example commit\n\n  Indented body line.");
+    const actual = run("node", [SCRIPT], repo, env).stdout;
+    assert.equal(actual, expected);
+    const exported = JSON.parse(actual);
+    assert.equal(exported.CODEBUILD_GIT_MESSAGE, "feat: example commit\n\n  Indented body line.");
+    assert.equal(Object.hasOwn(exported, "TELEGRAM_THREAD_ID"), false);
+    assert.equal(Object.hasOwn(exported, "TELEGRAM_THREAD_MAP"), false);
 });
 
 test("on a detached HEAD the branch comes from the webhook ref, then from refs containing HEAD", async (t) => {

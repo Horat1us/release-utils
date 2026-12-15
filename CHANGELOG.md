@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `telegram-notify-deploy` can send to a Telegram forum topic by ID (`--thread-id` or `TELEGRAM_THREAD_ID`) or choose a topic by release type, environment or default via `TELEGRAM_THREAD_MAP` (#47). Without these settings the payload is unchanged.
+
 ## [5.1.0] - 2026-12-13
 
 ### Added
