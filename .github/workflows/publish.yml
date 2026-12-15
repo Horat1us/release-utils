@@ -58,6 +58,7 @@ jobs:
         env:
           TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_MAP: ${{ vars.TELEGRAM_THREAD_MAP }}
           FAILURE: ${{ needs.publish.result != 'success' && 1 || 0 }}
         run: |
           if [ -z "$TELEGRAM_BOT_API_KEY" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
