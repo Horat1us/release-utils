@@ -73,6 +73,14 @@ test("prints the same JSON as the Bash script", (t) => {
     assert.equal(Object.hasOwn(exported, "TELEGRAM_THREAD_MAP"), false);
 });
 
+test("exports RELEASE_ORGANIZATION alongside RELEASE_PROJECT", (t) => {
+    const { repo, path: PATH } = setup(t);
+    const env = { PATH, RELEASE_ORGANIZATION: "Example Org", RELEASE_PROJECT: "App" };
+    const exported = JSON.parse(run("node", [SCRIPT], repo, env).stdout);
+    assert.equal(exported.RELEASE_ORGANIZATION, env.RELEASE_ORGANIZATION);
+    assert.equal(exported.RELEASE_PROJECT, env.RELEASE_PROJECT);
+});
+
 test("on a detached HEAD the branch comes from the webhook ref, then from refs containing HEAD", async (t) => {
     const cases = [
         { name: "webhook branch ref", refs: ["refs/remotes/origin/main"], headRef: "refs/heads/feature/x", branch: "feature/x" },

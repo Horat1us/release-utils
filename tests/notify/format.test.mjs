@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { buildPayload, toHashtag } from "../../notify/format.mjs";
 
-const build = (context, config = {}) => buildPayload({ isSucceed: true, project: "org/repo", ...context }, { silentMode: "non-prod", tags: "", releaseType: "web", ...config });
+const build = (context, config = {}) => buildPayload({ isSucceed: true, project: "repo", ...context }, { silentMode: "non-prod", tags: "", releaseType: "web", ...config });
 const lines = (context, config) => build(context, config).text.split("\n");
 const COMMIT = { commitUrl: "https://github.com/org/repo/commit/a1b2c3d4e5f6", author: "Author", commitMessage: "test commit" };
 
@@ -25,42 +25,122 @@ test("toHashtag turns a name into one hashtag, or null when it cannot be one", (
     }
 });
 
-test("buildPayload renders a single-line commit, escaping HTML", () => {
-    const { text } = build({
-        isSucceed: false,
-        project: "example-org/personal-area",
-        commitUrl: "https://github.com/example-org/personal-area/commit/a1b2c3d4e5f6",
-        author: "Jane Doe",
-        commitMessage: "fix: handle <empty> callback\r\n",
-    }, { releaseType: "android", environment: "test" });
+const release = { releaseUrl: { url: "https://example.com", style: "link" }, environment: "production" };
+const deployment = { organization: "example-org", branch: "master", author: "developer", prevCommit: "1111111" };
+const messageCases = [
+    {
+        name: "package release",
+        context: {
+            organization: "horat1us-oss", project: "release-utils", tag: "v5.2.0",
+            commitMessage: "chore(release): 5.2.0 (#101)", author: "horat1us",
+            commitUrl: "https://github.com/horat1us-oss/release-utils/commit/1b6b04f",
+            repoUrl: "https://github.com/horat1us-oss/release-utils", prevCommit: "1111111",
+            runUrl: "https://ci.example.com/142", runNumber: "142",
+        },
+        config: { ...release, releaseType: "package", tags: "staged" },
+        expected: [
+            "✅ <b>release-utils</b> <code>v5.2.0</code>",
+            "<blockquote expandable>chore(release): 5.2.0 (#101)</blockquote>",
+            '<a href="https://github.com/horat1us-oss/release-utils/commit/1b6b04f">1b6b04f</a> · 👤 #horat1us',
+            "#horat1us_oss · #release_utils\n#success · #package · #production · #staged",
+            '<a href="https://ci.example.com/142">GitHub Actions #142</a> · <a href="https://github.com/horat1us-oss/release-utils/compare/1111111...1b6b04f">Diff</a> · <a href="https://example.com">Open ↗</a>',
+        ],
+    },
+    {
+        name: "production deployment",
+        context: {
+            ...deployment, project: "bobra-backend", version: "2026.12.15",
+            commitMessage: "fix(payment): handle duplicate payment callbacks\r\n\r\nPrevent processing the same transaction twice.\r\nAdd regression coverage for repeated callbacks.\r\n",
+            commitUrl: "https://github.com/example-org/bobra-backend/commit/a1b2c3d",
+            repoUrl: "https://github.com/example-org/bobra-backend",
+            buildUrl: "https://ci.example.com/2847", buildNumber: "2847", durationMs: 134000,
+        },
+        config: { ...release, releaseType: "backend", actor: "maintainer" },
+        expected: [
+            "✅ <b>bobra-backend</b> <code>2026.12.15</code>",
+            "<blockquote expandable>fix(payment): handle duplicate payment callbacks\n\nPrevent processing the same transaction twice.\nAdd regression coverage for repeated callbacks.</blockquote>",
+            '<code>master</code> · <a href="https://github.com/example-org/bobra-backend/commit/a1b2c3d">a1b2c3d</a> · 👤 #developer · ▶️ #maintainer',
+            "#example_org · #bobra_backend\n#success · #backend · #production",
+            'AWS <a href="https://ci.example.com/2847">CodeBuild #2847</a> (2m 14s) · <a href="https://github.com/example-org/bobra-backend/compare/1111111...a1b2c3d">Diff</a> · <a href="https://example.com">Open ↗</a>',
+        ],
+    },
+    {
+        name: "failed test deployment",
+        context: {
+            ...deployment, isSucceed: false, project: "personal-area", branch: "develop", version: "2026.12.8",
+            commitMessage: "feat(auth): introduce biometric authentication",
+            commitUrl: "https://github.com/example-org/personal-area/commit/f3a42bc",
+            repoUrl: "https://github.com/example-org/personal-area",
+            buildUrl: "https://ci.example.com/1842", buildNumber: "1842", durationMs: 48000,
+        },
+        config: { releaseType: "web", environment: "test" },
+        expected: [
+            "🛑🧪 <b>personal-area</b> <code>2026.12.8</code>",
+            "<blockquote expandable>feat(auth): introduce biometric authentication</blockquote>",
+            '<code>develop</code> · <a href="https://github.com/example-org/personal-area/commit/f3a42bc">f3a42bc</a> · 👤 #developer',
+            "#example_org · #personal_area\n#failed · #web · #test",
+            'AWS <a href="https://ci.example.com/1842">CodeBuild #1842</a> (48s) · <a href="https://github.com/example-org/personal-area/compare/1111111...f3a42bc">Diff</a>',
+        ],
+    },
+    {
+        name: "mobile release",
+        context: {
+            ...deployment, project: "personal-area", version: "2.4.1",
+            commitMessage: "feat(mobile): add push notification preferences",
+            commitUrl: "https://github.com/example-org/personal-area/commit/12ab34c",
+            repoUrl: "https://github.com/example-org/personal-area",
+            runUrl: "https://ci.example.com/512", runNumber: "512",
+        },
+        config: { ...release, releaseType: "android" },
+        expected: [
+            "✅ <b>personal-area</b> · Android <code>2.4.1</code>",
+            "<blockquote expandable>feat(mobile): add push notification preferences</blockquote>",
+            '<code>master</code> · <a href="https://github.com/example-org/personal-area/commit/12ab34c">12ab34c</a> · 👤 #developer',
+            "#example_org · #personal_area\n#success · #android · #production",
+            '<a href="https://ci.example.com/512">GitHub Actions #512</a> · <a href="https://github.com/example-org/personal-area/compare/1111111...12ab34c">Diff</a> · <a href="https://example.com">Open ↗</a>',
+        ],
+    },
+    {
+        name: "release without a version",
+        context: { project: "App & Co", branch: "feat/<x>", commitUrl: COMMIT.commitUrl, commitMessage: "  fix: <x>\n\n    Привіт & 🌍" },
+        config: { releaseType: "ios", environment: "dev" },
+        expected: [
+            "✅🛠️ <b>App &amp; Co</b> · iOS <code>feat/&lt;x&gt;</code>",
+            "<blockquote expandable>  fix: &lt;x&gt;\n\n    Привіт &amp; 🌍</blockquote>",
+            '<code>feat/&lt;x&gt;</code> · <a href="https://github.com/org/repo/commit/a1b2c3d4e5f6">a1b2c3d</a>',
+            "#app_co\n#success · #ios · #dev",
+        ],
+    },
+];
 
-    assert.equal(text, [
-        "🛑 #failed · <b>#example_org_personal_area</b>",
-        "🤖 #android · 🧪 #test",
-        `<a href="https://github.com/example-org/personal-area/commit/a1b2c3d4e5f6">a1b2c3d</a> · 👤 #jane_doe`,
-        "fix: handle &lt;empty&gt; callback",
-    ].join("\n"));
+for (const { name, context, config, expected } of messageCases) {
+    test("buildPayload renders " + name, () => {
+        assert.equal(build(context, config).text, expected.join("\n\n"));
+    });
+}
+
+test("forum routing leaves the message unchanged", () => {
+    const config = { environment: "test", releaseType: "android" };
+    const expected = build(COMMIT, config).text;
+    for (const key of ["type.android", "test", "default"]) {
+        const payload = build(COMMIT, { ...config, threadMap: new Map([[key, 42]]) });
+        assert.equal(payload.message_thread_id, 42);
+        assert.equal(payload.text, expected);
+    }
 });
 
-test("buildPayload renders a multi-line commit with a version and the CodeBuild link", () => {
-    const { text } = build({
-        project: "org-site-release",
-        version: "1.4.2",
-        commitUrl: "https://github.com/example-org/site/commit/f00dbabe12345678",
-        author: "Jane Doe",
-        commitMessage: "fix(payments): guard callback\r\n\r\nEmpty body & no signature.\r\n",
-        buildNumber: "42",
-        buildUrl: "https://console.aws.amazon.com/codebuild/42",
-    }, { releaseType: "web", environment: "production" });
+test("buildPayload truncates before escaping without splitting a surrogate pair", () => {
+    const prefix = "&".repeat(2998);
+    const quote = (commitMessage) => build({ commitMessage }).text.split("\n\n")[1];
+    assert.equal(quote(prefix + "🌍"), "<blockquote expandable>" + "&amp;".repeat(2998) + "🌍</blockquote>");
+    assert.equal(quote(prefix + "🌍!"), "<blockquote expandable>" + "&amp;".repeat(2998) + "…</blockquote>");
+});
 
-    assert.equal(text, [
-        "✅ #success · <b>#org_site_release</b> <code>1.4.2</code>",
-        "🌐 #web · 🚀 #production",
-        `<a href="https://github.com/example-org/site/commit/f00dbabe12345678">f00dbab</a> · 👤 #jane_doe`,
-        "fix(payments): guard callback",
-        "<blockquote expandable>Empty body &amp; no signature.</blockquote>",
-        `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>`,
-    ].join("\n"));
+test("buildPayload omits empty sections and falls back to the short hash", () => {
+    const config = { releaseType: undefined, environment: "staging" };
+    const context = { project: undefined, commitMessage: " \n", shortCommit: "a1b2c3d4" };
+    assert.equal(build(context, config).text, "✅🔬 <code>a1b2c3d</code>\n\n#success · #staging");
+    assert.equal(build({ project: "2024" }, { releaseType: undefined }).text, "✅ <b>2024</b>\n\n#success");
 });
 
 test("buildPayload omits the commit link when the hash or the URL is missing", () => {
@@ -69,25 +149,25 @@ test("buildPayload omits the commit link when the hash or the URL is missing", (
         { ...COMMIT, commitUrl: undefined, shortCommit: "a1b2c3d" },
     ]) {
         const { text } = build(context);
-        assert.match(text, /\n👤 #author\ntest commit$/);
+        assert.match(text, /\n\n👤 #author\n\n/);
         assert.doesNotMatch(text, /<a /);
     }
 });
 
 test("buildPayload takes the hash from the commit URL when it has one", () => {
-    assert.match(lines({ ...COMMIT, shortCommit: "ffffffffff" })[2], />a1b2c3d<\/a>/);
-    assert.match(lines({ ...COMMIT, commitUrl: "https://example.com/c/1", shortCommit: "ffffffffff" })[2], />fffffff<\/a>/);
+    assert.match(lines({ ...COMMIT, shortCommit: "ffffffffff" })[4], />a1b2c3d<\/a>/);
+    assert.match(lines({ ...COMMIT, commitUrl: "https://example.com/c/1", shortCommit: "ffffffffff" })[4], />fffffff<\/a>/);
 });
 
 test("buildPayload shows the author and the project as plain text when they cannot be a hashtag", () => {
     for (const [author, expected] of [["42", "👤 42"], ["<>", "👤 &lt;&gt;"]]) {
-        assert.equal(lines({ ...COMMIT, author })[2].split(" · ").at(-1), expected);
+        assert.equal(lines({ ...COMMIT, author })[4].split(" · ").at(-1), expected);
     }
-    assert.equal(lines({ project: "2024" })[0], "✅ #success · <b>2024</b>");
+    assert.equal(lines({ project: "2024" })[0], "✅ <b>2024</b>");
 });
 
 test("buildPayload shows the actor after the author, unless it is the author", () => {
-    const commitLine = (actor, author = "Jane Doe") => lines({ ...COMMIT, author }, { actor })[2].split(" · ").slice(1).join(" · ");
+    const commitLine = (actor, author = "Jane Doe") => lines({ ...COMMIT, author }, { actor })[4].split(" · ").slice(1).join(" · ");
     assert.equal(commitLine("jdoe"), "👤 #jane_doe · ▶️ #jdoe");
     assert.equal(commitLine("<bot>", "42"), "👤 42 · ▶️ #bot");
     assert.equal(commitLine("42", null), "▶️ 42");
@@ -96,13 +176,13 @@ test("buildPayload shows the actor after the author, unless it is the author", (
 });
 
 test("buildPayload prefers the configured project and adds custom tags without duplicates", () => {
-    const [header, facets] = lines({ project: "from-context" }, {
-        project: "org-site-release", releaseType: "web", environment: "production",
-        tags: "Hotfix,#hotfix web, production 2024 Release-Candidate #success org_site_release",
+    const [header, , identity, facets] = lines({ project: "from-context" }, {
+        organization: "Site", project: "org-site-release", releaseType: "web", environment: "production",
+        tags: "Hotfix,#hotfix web, production 2024 Release-Candidate #success org_site_release SITE",
     });
-    assert.equal(header, "✅ #success · <b>#org_site_release</b>");
-    assert.equal(lines({}, { releaseType: "package" })[1], "📦 #package");
-    assert.equal(facets, "🌐 #web · 🚀 #production · #hotfix · #release_candidate");
+    assert.equal(header, "✅ <b>org-site-release</b>");
+    assert.equal(identity, "#site · #org_site_release");
+    assert.equal(facets, "#success · #web · #production · #hotfix · #release_candidate");
 });
 
 test("buildPayload shows the branch before the author, and the tag as the version unless there is one", () => {
@@ -112,7 +192,7 @@ test("buildPayload shows the branch before the author, and the tag as the versio
     for (const [context, version] of [
         [{ tag: "v1.4.2" }, " <code>v1.4.2</code>"],
         [{ tag: "v1.4.2", version: "1.5.0" }, " <code>1.5.0</code>"],
-        [{ branch: "v1.4.2" }, ""],
+        [{ branch: "v1.4.2" }, " <code>v1.4.2</code>"],
     ]) {
         assert.match(lines(context)[0], new RegExp(`</b>${version}$`));
     }
@@ -140,7 +220,7 @@ test("buildPayload adds a Diff link only when the previous commit is known and d
     assert.equal(lines({ buildNumber: "42", buildUrl: "https://example.com/42", repoUrl: "https://github.com/org/repo", headCommit: curr, prevCommit: prev }).at(-1),
         `AWS <a href="https://example.com/42">CodeBuild #42</a> · <a href="https://github.com/org/repo/compare/${prev}...${curr}">Diff</a>`);
     for (const skipped of ["0".repeat(40), curr, undefined]) {
-        assert.equal(diff(skipped), "test commit");
+        assert.equal(diff(skipped), "#success · #web");
     }
 });
 
@@ -164,7 +244,7 @@ test("buildPayload sends silently by mode, outcome and environment", () => {
 test("buildPayload puts the release URL on an Open link or an Open button, or nowhere", () => {
     const releaseUrl = (style) => ({ url: "https://example.com/?a=1&b=2", style });
     const link = build({ ...COMMIT, runUrl: "https://github.com/org/repo/actions/runs/7" }, { releaseUrl: releaseUrl("link") });
-    assert.equal(link.text.split("\n").at(-1), `<a href="https://github.com/org/repo/actions/runs/7">GitHub Actions</a> · <a href="https://example.com/?a=1&amp;b=2">Open</a>`);
+    assert.equal(link.text.split("\n").at(-1), `<a href="https://github.com/org/repo/actions/runs/7">GitHub Actions</a> · <a href="https://example.com/?a=1&amp;b=2">Open ↗</a>`);
     assert.equal(link.reply_markup, undefined);
 
     const button = build(COMMIT, { releaseUrl: releaseUrl("button") });
@@ -172,6 +252,6 @@ test("buildPayload puts the release URL on an Open link or an Open button, or no
     assert.ok(!button.text.includes("example.com"));
 
     const none = build(COMMIT);
-    assert.ok(!none.text.includes(">Open<"));
+    assert.ok(!none.text.includes(">Open ↗<"));
     assert.equal(none.reply_markup, undefined);
 });

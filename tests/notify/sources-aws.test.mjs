@@ -56,13 +56,19 @@ test("loadContext maps the CodeBuild variables to the deploy context", async () 
     }, { REPO_OWNER: "example-org", REPO_NAME: "site" });
 
     assert.deepEqual(context, {
-        isSucceed: true, project: "org-site-release", version: "1.4.2", tag: "v1.4.2", branch: "master",
+        isSucceed: true, organization: "example-org", project: "site", version: "1.4.2", tag: "v1.4.2", branch: "master",
         commitUrl: undefined, author: "Fallback Author", commitMessage: "fallback message", shortCommit: "2222222",
         headCommit: "2".repeat(40), prevCommit: "1".repeat(40), repoUrl: "https://github.com/example-org/site",
         buildNumber: "42", buildUrl: "https://console.aws.amazon.com/codebuild/42", durationMs: 42_000,
     });
     assert.equal((await load({ ...ENV_JSON, CODEBUILD_GIT_BRANCH: "HEAD" })).branch, undefined);
     assert.equal((await load({ ...ENV_JSON, CODEBUILD_BUILD_SUCCEEDING: "0" })).isSucceed, false);
+});
+
+test("loadContext keeps an artifact commit message even without an author", async () => {
+    const context = await load({ ...ENV_JSON, CODEBUILD_GIT_MESSAGE: "Subject\n\n  Body" });
+    assert.equal(context.commitMessage, "Subject\n\n  Body");
+    assert.equal(context.author, undefined);
 });
 
 test("loadContext ignores a start time in the future, a day old or not a number", async () => {

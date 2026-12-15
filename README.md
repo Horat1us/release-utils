@@ -34,6 +34,16 @@ npx --package @horat1us/release-utils <command>
 
 For [Telegram forum topics](docs/telegram-notify.md#forum-topics), set `TELEGRAM_THREAD_MAP` alongside `TELEGRAM_CHAT_ID`, for example `production:11,test:22,type.package:33`. Override the destination with `--thread-id=<id>` or `TELEGRAM_THREAD_ID`.
 
+## Telegram migration for 6.0.0
+
+A package release now starts with `✅ release-utils v5.2.0`. The whole commit message is expandable. Update saved searches from `#horat1us_oss_release_utils` to `#horat1us_oss` and `#release_utils`. Parsers should read the status from the classification line, for example `#success · #package · #production · #staged`.
+
+CodeBuild prefers `REPO_NAME` over the build project. Set `--organization` / `RELEASE_ORGANIZATION` and `--project` / `RELEASE_PROJECT` to customize the display without changing repository links. Preview the [new format](docs/telegram-notify.md#message-format) in CI before upgrading consumers.
+
+```bash
+telegram-notify-deploy --dry-run --release-type=package --environment=production --organization=Studio
+```
+
 ## Testing
 
 ```bash

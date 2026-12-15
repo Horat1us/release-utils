@@ -4,6 +4,7 @@ import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
  * What a CI source reports about a deploy. Raw values only; HTML is rendered by `buildPayload`.
  * @typedef {Object} DeployContext
  * @property {boolean} isSucceed
+ * @property {string} [organization]
  * @property {string} [project]
  * @property {string} [version] META_VERSION only
  * @property {string} [tag]
@@ -60,24 +61,30 @@ const formatDuration = (ms) => {
 const isSilent = (mode, isSucceed, environment) => mode === 'always'
     || (isSucceed && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
 
-const getReleaseTypeTag = (releaseType) => {
-    const config = RELEASE_TYPES[releaseType];
-    return config ? `${config.emoji} #${releaseType}` : '';
-};
-
-const getEnvironmentTag = (environment) => {
-    const config = ENVIRONMENTS[environment];
-    return config ? `${config.emoji} #${environment}` : '';
-};
+function classificationLines(identity, classification) {
+    const seen = new Set();
+    const line = (values) => {
+        const tags = [];
+        for (const value of values) {
+            const tag = toHashtag(value);
+            if (tag && !seen.has(tag)) {
+                seen.add(tag);
+                tags.push(tag);
+            }
+        }
+        return tags.join(" · ");
+    };
+    return [line(identity), line(classification)].filter(Boolean).join("\n");
+}
 
 /**
  * @param {DeployContext} context
  * @param {{ chatId?: string, silentMode: string, releaseType?: string, environment?: string,
  *   threadId?: number, threadMap?: Map<string, number>,
- *   releaseUrl?: { url: string, style: string }, tags: string, project?: string, actor?: string }} config
+ *   releaseUrl?: { url: string, style: string }, tags: string, organization?: string, project?: string, actor?: string }} config
  */
 export function buildPayload(context, config) {
-    const { chatId, silentMode, releaseType, environment, releaseUrl, tags, actor } = config;
+    const { chatId, silentMode, releaseType, environment, releaseUrl, tags = "", actor } = config;
     let {
         isSucceed, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
         headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs, runUrl, runNumber,
@@ -89,20 +96,16 @@ export function buildPayload(context, config) {
     shortCommit = (urlCommit || shortCommit)?.slice(0, 7);
     headCommit = headCommit || urlCommit;
 
-    const statusTag = isSucceed ? "#success" : "#failed";
-    const projectTag = toHashtag(project);
-    version = version || tag;
-    const header = `${isSucceed ? "✅" : "🛑"} ${statusTag} · <b>${projectTag || escapeHtml(project)}</b>`
-        + (version ? ` <code>${escapeHtml(String(version))}</code>` : "");
-
-    const facets = [getReleaseTypeTag(releaseType), getEnvironmentTag(environment)].filter(Boolean);
-    const seen = new Set([statusTag, projectTag, ...facets.map((facet) => facet.split(" ")[1])]);
-    for (const tag of tags.split(/[\s,]+/).map(toHashtag)) {
-        if (tag && !seen.has(tag)) {
-            seen.add(tag);
-            facets.push(tag);
-        }
-    }
+    const status = isSucceed ? "✅" : "🛑";
+    const marker = ENVIRONMENTS[environment]?.emoji || "";
+    const platform = RELEASE_TYPES[releaseType]?.platform;
+    const title = [project && `<b>${escapeHtml(project)}</b>`, platform].filter(Boolean).join(" · ");
+    const ref = version || tag || branch || shortCommit;
+    const header = [status + marker, title, ref && `<code>${escapeHtml(String(ref))}</code>`].filter(Boolean).join(" ");
+    const hashtags = classificationLines(
+        [config.organization || context.organization, project],
+        [isSucceed ? "success" : "failed", releaseType, environment, ...tags.split(/[\s,]+/)],
+    );
 
     const commitLine = [];
     if (branch) {
@@ -119,12 +122,10 @@ export function buildPayload(context, config) {
         commitLine.push(`▶️ ${toHashtag(actor) || escapeHtml(actor)}`);
     }
 
-    const text = (commitMessage || "").replace(/\r\n/g, "\n").trim();
+    const text = (commitMessage || "").replace(/\r\n/g, "\n").trimEnd();
     const shortenedText = text.length > 3000
         ? `${text.slice(0, 2999).replace(/[\uD800-\uDBFF]$/, '')}…`
         : text;
-    const [subject, ...bodyLines] = shortenedText.split("\n");
-    const body = bodyLines.join("\n").trim();
 
     const ciLine = [];
     if (buildNumber && buildUrl) {
@@ -139,17 +140,16 @@ export function buildPayload(context, config) {
         ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
     }
     if (releaseUrl?.style === 'link') {
-        ciLine.push(`<a href="${escapeHtml(releaseUrl.url)}">Open</a>`);
+        ciLine.push(`<a href="${escapeHtml(releaseUrl.url)}">Open ↗</a>`);
     }
 
     const message = [
         header,
-        facets.join(" · "),
+        shortenedText && `<blockquote expandable>${escapeHtml(shortenedText)}</blockquote>`,
         commitLine.join(" · "),
-        escapeHtml(subject),
-        body && `<blockquote expandable>${escapeHtml(body)}</blockquote>`,
+        hashtags,
         ciLine.join(" · "),
-    ].filter(Boolean).join("\n");
+    ].filter(Boolean).join("\n\n");
     const replyMarkup = releaseUrl?.style === 'button'
         ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
         : undefined;

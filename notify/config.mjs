@@ -1,18 +1,18 @@
 export const RELEASE_TYPES = {
-    'android': { emoji: '🤖' },
-    'ios': { emoji: '🍎' },
-    'web': { emoji: '🌐' },
-    'backend': { emoji: '⚙️' },
-    'internal': { emoji: '🔧' },
-    'telegram': { emoji: '✈️' },
-    'package': { emoji: '📦' }
+    android: { platform: 'Android' },
+    ios: { platform: 'iOS' },
+    web: {},
+    backend: {},
+    internal: {},
+    telegram: {},
+    package: {},
 };
 
 export const ENVIRONMENTS = {
     'dev': { emoji: '🛠️' },
     'test': { emoji: '🧪' },
     'staging': { emoji: '🔬' },
-    'production': { emoji: '🚀' }
+    'production': {}
 };
 
 const SILENT_MODES = ['non-prod', 'never', 'on-success', 'always'];
@@ -67,8 +67,11 @@ export const parseArguments = (argv = process.argv) => {
         if (arg.startsWith('--tags=')) {
             parsed.tags = arg.split('=')[1];
         }
+        if (arg.startsWith('--organization=')) {
+            parsed.organization = arg.slice('--organization='.length);
+        }
         if (arg.startsWith('--project=')) {
-            parsed.project = arg.split('=')[1];
+            parsed.project = arg.slice('--project='.length);
         }
         if (arg.startsWith('--url=')) {
             parsed.url = arg.slice('--url='.length);
@@ -216,7 +219,8 @@ export const resolveReleaseConfig = (args, env, variables = {}) => {
     const environment = resolveEnvironment(args, env, variables.RELEASE_ENVIRONMENT);
     const releaseUrl = resolveReleaseUrl(args, env, variables);
     const tags = variables.RELEASE_TAGS || args.tags || env.RELEASE_TAGS || "";
+    const organization = variables.RELEASE_ORGANIZATION || args.organization || env.RELEASE_ORGANIZATION;
     const project = variables.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT;
     const actor = variables.RELEASE_ACTOR || args.actor || env.RELEASE_ACTOR;
-    return { releaseType, environment, releaseUrl, tags, project, actor };
+    return { releaseType, environment, releaseUrl, tags, organization, project, actor };
 };

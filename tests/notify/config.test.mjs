@@ -106,18 +106,19 @@ test("resolveReleaseConfig validates the release type and environment, and takes
     assert.throws(() => resolve({ environment: "moon" }, {}), /Invalid environment "moon"/);
 });
 
-test("resolveReleaseConfig takes the project, tags and actor from variables, then the flag, then the environment", () => {
+test("resolveReleaseConfig takes the organization, project, tags and actor from variables, then the flag, then the environment", () => {
     const resolve = (args, env, variables) => withWarnings(() => resolveReleaseConfig({ releaseType: "web", ...args }, env, variables)).result;
-    const cli = { project: "cli", tags: "cli", actor: "cli" };
-    const fromEnv = { RELEASE_PROJECT: "env", RELEASE_TAGS: "env", RELEASE_ACTOR: "env" };
+    const cli = { organization: "cli", project: "cli", tags: "cli", actor: "cli" };
+    const fromEnv = { RELEASE_ORGANIZATION: "env", RELEASE_PROJECT: "env", RELEASE_TAGS: "env", RELEASE_ACTOR: "env" };
     const cases = [
-        [cli, fromEnv, { RELEASE_PROJECT: "json", RELEASE_TAGS: "json", RELEASE_ACTOR: "json" }, "json", "json", "json"],
+        [cli, fromEnv, { RELEASE_ORGANIZATION: "json", RELEASE_PROJECT: "json", RELEASE_TAGS: "json", RELEASE_ACTOR: "json" }, "json", "json", "json"],
         [cli, fromEnv, undefined, "cli", "cli", "cli"],
         [{}, fromEnv, undefined, "env", "env", "env"],
         [{}, {}, undefined, undefined, "", undefined],
     ];
     for (const [args, env, variables, project, tags, actor] of cases) {
         const config = resolve(args, env, variables);
+        assert.equal(config.organization, project);
         assert.equal(config.project, project);
         assert.equal(config.tags, tags);
         assert.equal(config.actor, actor);
