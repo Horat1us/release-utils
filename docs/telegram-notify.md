@@ -11,7 +11,7 @@ telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<ta
 ./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--organization=<name>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--thread-id=<id>] [--silent[=<mode>]] [--dry-run]
 ```
 
-`./utils/send-notification.mjs` runs the same CLI and is removed in 6.0.0.
+`./utils/send-notification.mjs` is a deprecated alias for the same CLI.
 
 **Requirements:** Node.js 22 or later.
 
@@ -46,11 +46,9 @@ master · a1b2c3d · 👤 #developer · ▶️ #maintainer
 AWS CodeBuild #2847 (2m 14s) · Diff · Open ↗
 ```
 
-**Migrating to 6.0.0.** Replace combined searches such as `#example_org_bobra_backend` with the independent organization and project tags. Update parsers to read status from the classification line and the subject from the quote. Preview with `--dry-run`. Forum routing does not affect the text.
-
 GitHub splits `GITHUB_REPOSITORY` into owner and repository. CodeBuild uses `REPO_OWNER` and `REPO_NAME` independently, even without a token. If the name is missing, it uses the part of `CODEBUILD_PROJECT` before `:`. An unknown organization has no hashtag. For a stable display across builds, use `--organization=Example-Org --project=bobra-backend` or set `RELEASE_ORGANIZATION` and `RELEASE_PROJECT`. These only affect presentation. Lookups and links keep the original repository.
 
-Blank lines separate the following sections. Empty sections are omitted.
+Blank lines separate the following sections. Empty sections are omitted. Forum routing does not affect the text.
 
 1. The outcome (✅ or 🛑) is followed immediately by 🛠️ for dev, 🧪 for test or 🔬 for staging. Production and an unset environment have no marker. The bold project keeps its spelling and punctuation. Mobile releases add ` · Android` or ` · iOS`. The version in `<code>` comes from CodeBuild as described above or the GitHub tag (`GITHUB_REF_TYPE=tag`). Without a version the header uses the branch, then the short hash.
 2. One `<blockquote expandable>` contains the complete commit message, including a single-line subject. Internal blank lines and indentation are preserved.
@@ -153,7 +151,7 @@ Without a URL, neither is added. A URL that is not `http://` or `https://`, or a
 | `TELEGRAM_THREAD_MAP` | No | — | [Forum topic](#forum-topics) map by release type, environment and optional default. |
 | `TELEGRAM_SILENT` | No | `non-prod` | Silent mode if `--silent` is not given. Read from the process environment only, never from `env.json`. |
 
-**Deprecated names:** `BOT_API_KEY` and `CHAT_ID` still work as fallbacks for `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID` and will be removed in 6.0.0. An empty or whitespace-only value counts as unset. Using a deprecated name prints a warning, and so does setting both names (the `TELEGRAM_*` one wins). Warnings name the variables, never their values.
+**Deprecated names:** `BOT_API_KEY` and `CHAT_ID` still work as fallbacks for `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID`. An empty or whitespace-only value counts as unset. Using a deprecated name prints a warning, and so does setting both names (the `TELEGRAM_*` one wins). Warnings name the variables, never their values.
 
 **Precedence for `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_ORGANIZATION`, `RELEASE_PROJECT`, `RELEASE_URL`, `RELEASE_URL_STYLE` and `RELEASE_ACTOR`:**
 1. `./env.json` (same key, AWS CodeBuild mode only)

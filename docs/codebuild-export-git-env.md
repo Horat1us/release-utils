@@ -14,7 +14,7 @@ codebuild-export-git-env > env.json
 
 **Requirements:** `node`, `git` and the `aws` CLI. No CLI arguments or flags are accepted.
 
-`aws/codebuild/export-git-env.sh` runs the same script; that path is deprecated and is removed in 6.0.0.
+`aws/codebuild/export-git-env.sh` is a deprecated alias for the same script.
 
 ## Derived Variables
 

@@ -3,8 +3,13 @@
 ## [Unreleased]
 
 ### Breaking changes for 6.0.0
-- Telegram previews now start with the outcome, readable project, mobile platform when applicable, and version, branch or short hash (e.g. `🛑🧪 personal-area 2026.12.8`). Update text parsers for a single expandable commit quote and a separate classification line such as `#failed · #web · #test`. Replace saved searches for `#example_org_personal_area` with `#example_org` and `#personal_area` (#102).
-- CodeBuild displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name. Use `--organization` or `RELEASE_ORGANIZATION` to override the organization hashtag. `codebuild-export-git-env` forwards the new variable. [Migration guide](docs/telegram-notify.md#message-format).
+Telegram previews now start with the outcome, project name, mobile platform when applicable, and version, branch or short hash (e.g. `🛑🧪 personal-area 2026.12.8`) (#102).
+
+- **Parsers** should read the status from the classification line (e.g. `#failed · #web · #test`) and the commit subject from the expandable quote that also contains the body.
+- **Saved searches** for `#example_org_personal_area` should use the independent tags `#example_org` and `#personal_area`.
+- **CodeBuild** displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name. Use `--organization` or `RELEASE_ORGANIZATION` to override the organization hashtag. `codebuild-export-git-env` forwards the new variable.
+
+Preview the [message format](docs/telegram-notify.md#message-format) in CI with `telegram-notify-deploy --dry-run --release-type=package --environment=production` before updating consumers.
 
 ## [5.2.0] - 2026-12-15
 
