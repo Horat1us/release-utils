@@ -8,6 +8,7 @@
 - Replace saved searches for `#example_org_personal_area` with the independent tags `#example_org` and `#personal_area`.
 - CodeBuild displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name.
 - If you import `notify/config.mjs` directly, `RELEASE_TYPES` entries no longer have an `emoji` property. Only `android` and `ios` have a `platform` label. `ENVIRONMENTS.production` no longer has an `emoji` property. The other environments retain theirs.
+- `telegram-notify-deploy` reads Telegram credentials only from `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID`. The deprecated fallbacks `BOT_API_KEY` and `CHAT_ID`, and their deprecation warnings, are removed. Rename `BOT_API_KEY` to `TELEGRAM_BOT_API_KEY` and `CHAT_ID` to `TELEGRAM_CHAT_ID`; without them the notifier exits with a configuration error naming the missing variable (#55). A leftover `BOT_API_KEY` is still redacted from output.
 
 Preview the [message format](docs/telegram-notify.md#message-format) in CI with `telegram-notify-deploy --dry-run --release-type=package --environment=production` before updating consumers.
 

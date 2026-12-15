@@ -29,6 +29,7 @@ export const collectSecrets = (env = process.env) => {
         }
     };
 
+    // BOT_API_KEY is no longer read, but a stale token left in the environment must still be redacted.
     for (const botApiKey of [env.TELEGRAM_BOT_API_KEY, env.BOT_API_KEY]) {
         if (typeof botApiKey === "string" && botApiKey.trim().length > 0) {
             const trimmed = botApiKey.trim();
@@ -98,19 +99,13 @@ export const parseArguments = (argv = process.argv) => {
     return parsed;
 };
 
-// Reads a TELEGRAM_* variable, falling back to its legacy name until 6.0.0. Warnings name variables, never values.
-const readTelegramVariable = (env, name, legacyName, required = true) => {
+// Reads a TELEGRAM_* variable. An empty or whitespace-only value counts as unset.
+const readTelegramVariable = (env, name, required = true) => {
     const value = (env[name] || "").trim();
-    const legacyValue = (env[legacyName] || "").trim();
-    if (value && legacyValue) {
-        console.warn(`Warning: both ${name} and deprecated ${legacyName} are set; using ${name}. Remove ${legacyName} before 6.0.0.`);
-    } else if (legacyValue) {
-        console.warn(`Warning: ${legacyName} is deprecated and will be removed in 6.0.0; use ${name} instead.`);
-    }
-    if (!value && !legacyValue && required) {
+    if (!value && required) {
         throw new Error(`Missing required environment variable ${name}`);
     }
-    return value || legacyValue || undefined;
+    return value || undefined;
 };
 
 const validateReleaseType = (releaseType) => {
@@ -154,8 +149,8 @@ const parseThreadMap = (value) => {
 
 // Under --dry-run nothing is sent: no bot key is needed, and a missing chat ID is left out of the payload.
 export const resolveTelegramConfig = (args, env) => {
-    const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY", !args.dryRun);
-    const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", "CHAT_ID", !args.dryRun);
+    const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", !args.dryRun);
+    const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", !args.dryRun);
 
     // CLI, then the process environment (never env.json), then `non-prod`. An empty value counts as unset.
     const silentValue = args.silent || (env.TELEGRAM_SILENT || "").trim() || "non-prod";
