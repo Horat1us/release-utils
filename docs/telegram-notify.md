@@ -31,7 +31,7 @@ In **AWS CodeBuild** mode:
 ## Message Format
 
 ```text
-✅ bobra-backend 2026.12.15
+✅ example-api 2026.12.15
 
 > fix(payment): handle duplicate payment callbacks
 >
@@ -40,13 +40,13 @@ In **AWS CodeBuild** mode:
 
 master · a1b2c3d · 👤 #developer · ▶️ #maintainer
 
-#example_org · #bobra_backend
+#example_org · #example_api
 #success · #backend · #production
 
 AWS CodeBuild #2847 (2m 14s) · Diff · Open ↗
 ```
 
-GitHub splits `GITHUB_REPOSITORY` into owner and repository. CodeBuild uses `REPO_OWNER` and `REPO_NAME` independently, even without a token. If the name is missing, it uses the part of `CODEBUILD_PROJECT` before `:`. An unknown organization has no hashtag. For a stable display across builds, use `--organization=Example-Org --project=bobra-backend` or set `RELEASE_ORGANIZATION` and `RELEASE_PROJECT`. These only affect presentation. Lookups and links keep the original repository.
+GitHub splits `GITHUB_REPOSITORY` into owner and repository. CodeBuild uses `REPO_OWNER` and `REPO_NAME` independently, even without a token. If the name is missing, it uses the part of `CODEBUILD_PROJECT` before `:`. An unknown organization has no hashtag. For a stable display across builds, use `--organization=Example-Org --project=example-api` or set `RELEASE_ORGANIZATION` and `RELEASE_PROJECT`. These only affect presentation. Lookups and links keep the original repository.
 
 Blank lines separate the following sections. Empty sections are omitted. Forum routing does not affect the text.
 

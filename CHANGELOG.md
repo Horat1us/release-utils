@@ -2,14 +2,20 @@
 
 ## [Unreleased]
 
-### Breaking changes for 6.0.0
-Telegram previews now start with the outcome, project name, mobile platform when applicable, and version, branch or short hash (e.g. `🛑🧪 personal-area 2026.12.8`) (#102).
-
-- **Parsers** should read the status from the classification line (e.g. `#failed · #web · #test`) and the commit subject from the expandable quote that also contains the body.
-- **Saved searches** for `#example_org_personal_area` should use the independent tags `#example_org` and `#personal_area`.
-- **CodeBuild** displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name. Use `--organization` or `RELEASE_ORGANIZATION` to override the organization hashtag. `codebuild-export-git-env` forwards the new variable.
+### Breaking Changes
+- Telegram previews in 6.0.0 start with the outcome, project name, mobile platform when applicable, and version, branch or short hash (e.g. `🛑🧪 personal-area 2026.12.8`). The hashtag lines no longer include release type or environment emojis. Only dev, test and staging show an environment marker in the header (#102).
+- Update parsers to read the status from the classification line (e.g. `#failed · #web · #test`) and the commit subject from the expandable quote that also contains the body. The inline release link label changes from `Open` to `Open ↗`.
+- Replace saved searches for `#example_org_personal_area` with the independent tags `#example_org` and `#personal_area`.
+- CodeBuild displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name.
+- If you import `notify/config.mjs` directly, `RELEASE_TYPES` entries no longer have an `emoji` property. Only `android` and `ios` have a `platform` label. `ENVIRONMENTS.production` no longer has an `emoji` property. The other environments retain theirs.
 
 Preview the [message format](docs/telegram-notify.md#message-format) in CI with `telegram-notify-deploy --dry-run --release-type=package --environment=production` before updating consumers.
+
+### Added
+- `telegram-notify-deploy` accepts `--organization` or `RELEASE_ORGANIZATION` to override the organization hashtag without changing repository links or commit lookups. `codebuild-export-git-env` forwards `RELEASE_ORGANIZATION` to `env.json`.
+
+### Fixed
+- CodeBuild shows `CODEBUILD_GIT_MESSAGE` even when the artifact lacks `CODEBUILD_GIT_AUTHOR` and GitHub provides no commit details.
 
 ## [5.2.0] - 2026-12-15
 

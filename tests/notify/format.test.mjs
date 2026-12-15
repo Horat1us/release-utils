@@ -49,19 +49,19 @@ const messageCases = [
     {
         name: "production deployment",
         context: {
-            ...deployment, project: "bobra-backend", version: "2026.12.15",
+            ...deployment, project: "example-api", version: "2026.12.15",
             commitMessage: "fix(payment): handle duplicate payment callbacks\r\n\r\nPrevent processing the same transaction twice.\r\nAdd regression coverage for repeated callbacks.\r\n",
-            commitUrl: "https://github.com/example-org/bobra-backend/commit/a1b2c3d",
-            repoUrl: "https://github.com/example-org/bobra-backend",
+            commitUrl: "https://github.com/example-org/example-api/commit/a1b2c3d",
+            repoUrl: "https://github.com/example-org/example-api",
             buildUrl: "https://ci.example.com/2847", buildNumber: "2847", durationMs: 134000,
         },
         config: { ...release, releaseType: "backend", actor: "maintainer" },
         expected: [
-            "✅ <b>bobra-backend</b> <code>2026.12.15</code>",
+            "✅ <b>example-api</b> <code>2026.12.15</code>",
             "<blockquote expandable>fix(payment): handle duplicate payment callbacks\n\nPrevent processing the same transaction twice.\nAdd regression coverage for repeated callbacks.</blockquote>",
-            '<code>master</code> · <a href="https://github.com/example-org/bobra-backend/commit/a1b2c3d">a1b2c3d</a> · 👤 #developer · ▶️ #maintainer',
-            "#example_org · #bobra_backend\n#success · #backend · #production",
-            'AWS <a href="https://ci.example.com/2847">CodeBuild #2847</a> (2m 14s) · <a href="https://github.com/example-org/bobra-backend/compare/1111111...a1b2c3d">Diff</a> · <a href="https://example.com">Open ↗</a>',
+            '<code>master</code> · <a href="https://github.com/example-org/example-api/commit/a1b2c3d">a1b2c3d</a> · 👤 #developer · ▶️ #maintainer',
+            "#example_org · #example_api\n#success · #backend · #production",
+            'AWS <a href="https://ci.example.com/2847">CodeBuild #2847</a> (2m 14s) · <a href="https://github.com/example-org/example-api/compare/1111111...a1b2c3d">Diff</a> · <a href="https://example.com">Open ↗</a>',
         ],
     },
     {
