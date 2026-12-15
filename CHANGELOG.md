@@ -1,9 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [5.2.0] - 2026-12-15
 
 ### Added
 - `telegram-notify-deploy` can send to a Telegram forum topic by ID (`--thread-id` or `TELEGRAM_THREAD_ID`) or choose a topic by release type, environment or default via `TELEGRAM_THREAD_MAP` (#47). Without these settings the payload is unchanged.
+- The package publish workflow passes the optional GitHub Actions variable `TELEGRAM_THREAD_MAP` to the notifier so `type.package` can route publish results to a dedicated topic.
 
 ## [5.1.0] - 2026-12-13
 
