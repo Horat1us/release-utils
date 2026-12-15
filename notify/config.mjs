@@ -61,6 +61,9 @@ export const parseArguments = (argv = process.argv) => {
         if (arg.startsWith('--environment=')) {
             parsed.environment = arg.split('=')[1];
         }
+        if (arg === '--thread-id' || arg.startsWith('--thread-id=')) {
+            parsed.threadId = arg.slice('--thread-id='.length);
+        }
         if (arg.startsWith('--tags=')) {
             parsed.tags = arg.split('=')[1];
         }
@@ -115,6 +118,37 @@ const validateEnvironment = (environment) => {
     return environment in ENVIRONMENTS;
 };
 
+const parseThreadId = (value, source) => {
+    if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
+        throw new Error(`Invalid ${source}: expected a positive integer thread ID`);
+    }
+    return Number(value);
+};
+
+const parseThreadMap = (value) => {
+    const topics = new Map();
+    const seen = new Set();
+    for (const entry of value.split(/\s*,\s*|\s+/)) {
+        const match = /^([\w-]+(?:\.[\w-]+)?):([^:]+)$/.exec(entry);
+        if (!match) {
+            throw new Error("Invalid TELEGRAM_THREAD_MAP entry: expected key:id");
+        }
+        const [, key, rawId] = match;
+        if (seen.has(key)) {
+            throw new Error(`Duplicate TELEGRAM_THREAD_MAP key "${key}"`);
+        }
+        seen.add(key);
+        const id = parseThreadId(rawId, `TELEGRAM_THREAD_MAP entry for "${key}"`);
+        if (key === 'default' || Object.hasOwn(ENVIRONMENTS, key)
+            || (key.startsWith('type.') && Object.hasOwn(RELEASE_TYPES, key.slice(5)))) {
+            topics.set(key, id);
+        } else {
+            console.warn(`Warning: ignoring unknown TELEGRAM_THREAD_MAP key "${key}"`);
+        }
+    }
+    return topics;
+};
+
 // Under --dry-run nothing is sent: no bot key is needed, and a missing chat ID is left out of the payload.
 export const resolveTelegramConfig = (args, env) => {
     const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", "BOT_API_KEY", !args.dryRun);
@@ -127,7 +161,18 @@ export const resolveTelegramConfig = (args, env) => {
         throw new Error(`Error: Invalid silent mode "${silentValue}". Valid modes: ${SILENT_MODES.join(', ')}, true, false, 1, 0`);
     }
 
-    return { apiKey, chatId, silentMode, dryRun: args.dryRun };
+    const config = { apiKey, chatId, silentMode, dryRun: args.dryRun };
+    const threadId = (env.TELEGRAM_THREAD_ID || "").trim();
+    const threadMap = (env.TELEGRAM_THREAD_MAP || "").trim();
+    if (args.threadId !== undefined) {
+        config.threadId = parseThreadId(args.threadId, "--thread-id");
+    } else if (threadId) {
+        config.threadId = parseThreadId(threadId, "TELEGRAM_THREAD_ID");
+    }
+    if (threadMap) {
+        config.threadMap = parseThreadMap(threadMap);
+    }
+    return config;
 };
 
 const resolveReleaseType = (args, env, fromEnvJson) => {

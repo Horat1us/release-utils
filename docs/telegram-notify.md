@@ -5,10 +5,10 @@ Sends HTML-formatted deployment status notifications to a Telegram chat from AWS
 ## Usage
 
 ```bash
-telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--silent[=<mode>]] [--dry-run]
+telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--thread-id=<id>] [--silent[=<mode>]] [--dry-run]
 
 # Direct script path
-./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--silent[=<mode>]] [--dry-run]
+./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--thread-id=<id>] [--silent[=<mode>]] [--dry-run]
 ```
 
 `./utils/send-notification.mjs` runs the same CLI and is removed in 6.0.0.
@@ -53,7 +53,7 @@ AWS CodeBuild #42 (2m 14s) · Diff · Open
 
 ## CLI Flags
 
-Flags require `=` syntax (space-separated values are ignored); only `--silent` and `--dry-run` may stand alone.
+Use `=` between a flag and its value. Only `--silent` and `--dry-run` may stand alone. A bare `--thread-id` fails validation.
 
 | Flag | Required | Valid Values | Rendered Output |
 | --- | --- | --- | --- |
@@ -65,8 +65,31 @@ Flags require `=` syntax (space-separated values are ignored); only `--silent` a
 | `--url-style=<style>` | No | `link` (default), `button` | How the release URL is shown |
 | `--commit=<ref>` | No | A commit SHA, or in GitHub Actions any ref git resolves | GitHub mode: the commit to report instead of `GITHUB_SHA` (see [Commit details in GitHub Actions](#commit-details-in-github-actions)) |
 | `--actor=<name>` | No | Any name, e.g. `${{ github.triggering_actor }}` | `▶️ #name` after the author, left out when it is the same hashtag as the author |
+| `--thread-id=<id>` | No | Positive integer | Override the [forum topic](#forum-topics) for this invocation. |
 | `--silent[=<mode>]` | No | `non-prod`, `never`, `on-success`, `always` (see [Silent notifications](#silent-notifications)) | No sound for the matching messages |
 | `--dry-run` | No | — | Nothing is sent: prints the `sendMessage` payload instead (see [Dry run](#dry-run)) |
+
+## Forum topics
+
+Topic IDs belong to one chat. Configure the map alongside `TELEGRAM_CHAT_ID` in the process running the notification step. In CodeBuild, keep both Telegram thread variables out of `env.json`. The notifier still uses the [resolved release type and environment](#common), including metadata from that file.
+
+```dotenv
+TELEGRAM_THREAD_MAP=production:11,test:22,dev:22,staging:22,type.android:33,type.ios:33,type.package:44
+```
+
+With this map a production package goes to topic 44, an Android test build goes to 33, and a production web deploy goes to 11. The first matching rule wins.
+
+1. `--thread-id=<id>`
+2. `TELEGRAM_THREAD_ID`
+3. `type.<release-type>` in the map
+4. The environment name in the map
+5. The optional `default` key in the map
+
+Without a match, the payload omits `message_thread_id` and Telegram posts to General or the regular chat. To leave unmatched notifications in General, omit `default` instead of setting `default:1`. A rejected topic (for example a deleted one) fails the same way as a rejected chat. The notifier never resends to another destination.
+
+Separate `key:id` entries with commas or whitespace. Use the [supported release types and environments](#cli-flags). Unknown keys produce a warning and are ignored so a map can be shared across notifier versions. Duplicate keys, malformed entries and invalid IDs fail with a configuration error. IDs must be positive decimal integers without leading zeros and within JavaScript’s safe integer range. Blank thread variables count as unset.
+
+Use `--dry-run` to preview the numeric `message_thread_id` without sending. In GitHub Actions, pass organization variables explicitly in the workflow step’s `env` block as in the [example](#github-actions).
 
 ## Silent notifications
 
@@ -111,6 +134,8 @@ Without a URL, neither is added. A URL that is not `http://` or `https://`, or a
 | `RELEASE_URL` | No | — | Fallback release URL if not set in `env.json` or `--url=`. |
 | `RELEASE_URL_STYLE` | No | `link` | Fallback release URL style if not set in `env.json` or `--url-style=`. |
 | `RELEASE_ACTOR` | No | — | Fallback actor (who started the release) if not set in `env.json` or `--actor=`. |
+| `TELEGRAM_THREAD_ID` | No | — | Direct forum topic ID unless overridden by `--thread-id`. |
+| `TELEGRAM_THREAD_MAP` | No | — | [Forum topic](#forum-topics) map by release type, environment and optional default. |
 | `TELEGRAM_SILENT` | No | `non-prod` | Silent mode if `--silent` is not given. Read from the process environment only, never from `env.json`. |
 
 **Deprecated names:** `BOT_API_KEY` and `CHAT_ID` still work as fallbacks for `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID` and will be removed in 6.0.0. An empty or whitespace-only value counts as unset. Using a deprecated name prints a warning, and so does setting both names (the `TELEGRAM_*` one wins). Warnings name the variables, never their values.
@@ -165,7 +190,7 @@ When all three variables below are set alongside `CODEBUILD_RESOLVED_SOURCE_VERS
 - **Retries & backoff:** Both Telegram `sendMessage` and GitHub `getCommitInfo` retry up to 3 attempts total on transient network errors (`ECONNRESET`, `ECONNABORTED`, `ETIMEDOUT`, `ECONNREFUSED`, `EAI_AGAIN`, `ENOTFOUND`, `EPIPE`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT`, `UND_ERR_BODY_TIMEOUT`), HTTP `429`, and HTTP `5xx`. Backoff delays are `1s` then `3s`. When a response specifies Telegram `parameters.retry_after` or a `Retry-After` header, that delay is used instead; if it exceeds `30s`, retries stop immediately and the error is treated as transient. Non-`429` HTTP `4xx` responses are not retried.
 - **Exit codes:**
   - `0` — Message delivered (or printed by `--dry-run`), **or** Telegram delivery failed with a transient error after retries (logs a warning so temporary Telegram outages do not fail builds).
-  - `255` (`process.exit(-1)`) — Configuration or non-transient error: missing `TELEGRAM_BOT_API_KEY` or `TELEGRAM_CHAT_ID` (and their deprecated fallbacks) without `--dry-run`, invalid `--release-type`, `--environment`, silent mode, release URL or URL style, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
+  - `255` (`process.exit(-1)`) — Configuration or non-transient error: missing `TELEGRAM_BOT_API_KEY` or `TELEGRAM_CHAT_ID` (and their deprecated fallbacks) without `--dry-run`, invalid `--release-type`, `--environment`, silent mode, thread ID or map, release URL or URL style, missing/invalid `./env.json`, non-`429` Telegram HTTP `4xx`, or Telegram HTTP `200` with `ok: false`.
 - **GitHub lookup fallback:** In AWS CodeBuild mode, if the optional GitHub commit lookup throws, a warning is logged; if it succeeds without both `author.name` and `message`, it falls back silently. In either case, the script falls back to `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` from `./env.json` only when both are set (otherwise whatever the lookup returned is shown, and a missing author or commit text is left out).
 - **Secret redaction:** `TELEGRAM_BOT_API_KEY` and the deprecated `BOT_API_KEY`, both when set (raw, trimmed, URL-encoded), `GITHUB_AUTH_TOKEN` (raw, trimmed, base64-encoded), `/bot<token>` URL paths, and `Authorization` / `Proxy-Authorization` headers are redacted to `[REDACTED]` in all warnings, error logs and `--dry-run` output. Raw `fetch` error internals are stripped.
 - **HTML formatting & truncation:** Messages use Telegram `parse_mode: "HTML"` with link previews disabled (`link_preview_options: { is_disabled: true }`). Project name, version, branch, commit author, commit message and every URL and value in a link are HTML-escaped. Commit messages over 3000 characters are truncated to 2999 characters + `…` (preserving UTF-16 surrogate pairs) before they are split into the subject and the quoted rest.
@@ -208,6 +233,7 @@ The commit message, author and link come from the checkout (see [Commit details 
   env:
     TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
     TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    TELEGRAM_THREAD_MAP: ${{ vars.TELEGRAM_THREAD_MAP }}
     GITHUB_EVENT_BEFORE: ${{ github.event.before }}
     FAILURE: ${{ job.status != 'success' && 1 || 0 }}
   run: telegram-notify-deploy --release-type=web --environment=staging

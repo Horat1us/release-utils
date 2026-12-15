@@ -317,3 +317,66 @@ test("sendNotification reads the commit with git in GitHub Actions, and stays in
     assert.deepEqual(outside, []);
     assert.match(result.payload.text, /commit\/a1b2c3d4[0-9a-f]+">a1b2c3d<\/a>/);
 });
+
+test("GitHub Actions routes by direct ID, type, environment, default, then General with dry-run parity", async () => {
+    const map = "production:11,test:22,type.android:33,type.package:44,default:55";
+    for (const [type, environment, threadMap, direct, args, expected] of [
+        ["package", "production", map, "66", ["--thread-id=77"], 77],
+        ["package", "production", map, " 66 ", [], 66],
+        ["package", "production", map, " ", [], 44],
+        ["package", undefined, map, "", [], 44],
+        ["android", "test", map, "", [], 33],
+        ["web", "test", map, "", [], 22],
+        ["web", "production", "production:11", "", [], 11],
+        ["web", "dev", map, "", [], 55],
+        ["web", undefined, map, "", [], 55],
+        ["web", "dev", "production:11", "", [], undefined],
+        ["web", "production", "  ", " ", [], undefined],
+    ]) {
+        const env = {
+            ...GITHUB_ENV, GITHUB_ACTIONS: "true", RELEASE_TYPE: type, RELEASE_ENVIRONMENT: environment,
+            TELEGRAM_THREAD_MAP: threadMap, TELEGRAM_THREAD_ID: direct,
+        };
+        const { requests, result } = await withRecording(async (url) => {
+            await send(url, env, { args });
+            return captureLog(() => send(url, env, { args: [...args, "--dry-run"] }));
+        });
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].body.message_thread_id, expected);
+        assert.deepEqual(JSON.parse(result.output), requests[0].body);
+    }
+});
+
+test("CodeBuild routes using artifact release metadata and only process-level Telegram settings", async () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-threads-"));
+    try {
+        for (const [type, expected] of [["ios", 33], ["web", 22]]) {
+            fs.writeFileSync(path.join(cwd, "env.json"), JSON.stringify({
+                CODEBUILD_BUILD_SUCCEEDING: "1", CODEBUILD_PROJECT: "example:42",
+                RELEASE_TYPE: type, RELEASE_ENVIRONMENT: "test",
+                TELEGRAM_THREAD_ID: "88", TELEGRAM_THREAD_MAP: "test:99",
+            }));
+            const { requests } = await withRecording((url) => send(url, {
+                TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN, TELEGRAM_CHAT_ID: "-123",
+                TELEGRAM_THREAD_MAP: "production:11 test:22 type.ios:33 type.package:44",
+            }, { cwd, args: ["--release-type=package", "--environment=production"] }));
+            assert.equal(requests[0].body.message_thread_id, expected);
+        }
+    } finally {
+        fs.rmSync(cwd, { recursive: true, force: true });
+    }
+});
+
+test("the CLI exits non-zero on a rejected topic without resending to another destination", () => {
+    const mock = `globalThis.fetch = async (url, init) => {
+        console.log(JSON.parse(init.body).message_thread_id);
+        return Response.json({ ok: false, description: "Bad Request: message thread not found" }, { status: 400 });
+    };`;
+    const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(mock)}`, INDEX_PATH], {
+        encoding: "utf8",
+        env: { ...GITHUB_ENV, RELEASE_ENVIRONMENT: "production", TELEGRAM_THREAD_MAP: "production:11,default:22" },
+    });
+    assert.equal(result.status, 255);
+    assert.match(result.stderr, /message thread not found/);
+    assert.equal(result.stdout.trim(), "11");
+});

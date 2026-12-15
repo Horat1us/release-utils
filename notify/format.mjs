@@ -73,6 +73,7 @@ const getEnvironmentTag = (environment) => {
 /**
  * @param {DeployContext} context
  * @param {{ chatId?: string, silentMode: string, releaseType?: string, environment?: string,
+ *   threadId?: number, threadMap?: Map<string, number>,
  *   releaseUrl?: { url: string, style: string }, tags: string, project?: string, actor?: string }} config
  */
 export function buildPayload(context, config) {
@@ -152,8 +153,13 @@ export function buildPayload(context, config) {
     const replyMarkup = releaseUrl?.style === 'button'
         ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
         : undefined;
+    const threadId = config.threadId
+        ?? config.threadMap?.get(`type.${releaseType}`)
+        ?? config.threadMap?.get(environment)
+        ?? config.threadMap?.get('default');
     return {
         "chat_id": chatId,
+        ...(threadId !== undefined && { message_thread_id: threadId }),
         "parse_mode": "HTML",
         "text": message,
         "link_preview_options": { "is_disabled": true },
