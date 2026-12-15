@@ -45,13 +45,15 @@ export function loadContext(env) {
     } else {
         branch = env.GITHUB_REF_NAME;
     }
+    const [owner, name] = env.GITHUB_REPOSITORY.split("/");
     const repoUrl = `${env.GITHUB_SERVER_URL || "https://github.com"}/${env.GITHUB_REPOSITORY}`;
     if (env.GITHUB_RUN_ID) {
         runUrl = `${repoUrl}/actions/runs/${env.GITHUB_RUN_ID}`;
     }
     return {
         isSucceed: !Number(env.FAILURE),
-        project: env.GITHUB_REPOSITORY,
+        organization: name ? owner : undefined,
+        project: name || owner,
         tag,
         branch,
         commitUrl: env.GIT_COMMIT_URL,

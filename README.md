@@ -1,6 +1,6 @@
 # @horat1us/release-utils
 
-CLI utilities for building Docker images, deploying to AWS ECS, exporting AWS CodeBuild Git metadata, sending Telegram deploy notifications, and bumping release versions.
+CLI utilities for building Docker images, deploying to AWS ECS, exporting AWS CodeBuild Git metadata, sending deploy notifications, and bumping release versions.
 
 ## Requirements
 
@@ -31,8 +31,6 @@ npx --package @horat1us/release-utils <command>
 | `docker-build-nginx` | `docker/nginx/build.sh` | Build and push an nginx static/SPA Docker image | [docs/docker-nginx.md](docs/docker-nginx.md#docker-build-nginx) |
 | `aws-ecs-deploy` | `aws/ecs/deploy.mjs` | Register a new AWS ECS task definition revision and update the service | [docs/aws-ecs-deploy.md](docs/aws-ecs-deploy.md) |
 | `release` | `release.mjs` | Bump semantic version (`meta.json`, `package.json`, or git tag) and tag the release | [docs/release.md](docs/release.md) |
-
-For [Telegram forum topics](docs/telegram-notify.md#forum-topics), set `TELEGRAM_THREAD_MAP` alongside `TELEGRAM_CHAT_ID`, for example `production:11,test:22,type.package:33`. Override the destination with `--thread-id=<id>` or `TELEGRAM_THREAD_ID`.
 
 ## Testing
 

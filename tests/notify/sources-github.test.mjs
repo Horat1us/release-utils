@@ -81,7 +81,7 @@ test("loadContext maps the GitHub Actions variables to the deploy context", () =
         GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "main", GITHUB_SHA: SHA, GITHUB_EVENT_BEFORE: "1".repeat(40), FAILURE: "1",
         GIT_COMMIT_URL: URL_OF(SHA), GIT_COMMIT_AUTHOR: "Jane Doe", GIT_COMMIT_MESSAGE: "m",
     }), {
-        isSucceed: false, project: "org/repo", tag: undefined, branch: "main", commitUrl: URL_OF(SHA), author: "Jane Doe",
+        isSucceed: false, organization: "org", project: "repo", tag: undefined, branch: "main", commitUrl: URL_OF(SHA), author: "Jane Doe",
         commitMessage: "m", shortCommit: SHA, headCommit: SHA, prevCommit: "1".repeat(40), repoUrl: "https://github.example.com/org/repo",
         runUrl: "https://github.example.com/org/repo/actions/runs/99", runNumber: "128",
     });

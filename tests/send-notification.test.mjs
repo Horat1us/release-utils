@@ -94,11 +94,11 @@ test("sendNotification posts the expected Telegram payload in GitHub mode", asyn
             chat_id: "-100123456",
             parse_mode: "HTML",
             text: [
-                "✅ #success · <b>#org_repo</b>",
-                "⚙️ #backend · 🚀 #production",
+                "✅ <b>repo</b> <code>main</code>",
+                "<blockquote expandable>fix: mask token</blockquote>",
                 `<code>main</code> · <a href="https://github.com/org/repo/commit/abc1234">abc1234</a> · 👤 #test_author`,
-                "fix: mask token",
-            ].join("\n"),
+                "#org · #repo\n#success · #backend · #production",
+            ].join("\n\n"),
             link_preview_options: { is_disabled: true },
         },
     }]);
@@ -113,6 +113,8 @@ test("sendNotification posts the expected Telegram payload in AWS mode, reading 
             CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe12345678",
             CODEBUILD_BUILD_NUMBER: "42",
             CODEBUILD_BUILD_URL: "https://console.aws.amazon.com/codebuild/42",
+            RELEASE_ORGANIZATION: "Example Co",
+            RELEASE_PROJECT: "Web-App",
             RELEASE_TYPE: "web",
             RELEASE_ENVIRONMENT: "production",
             // Never read from env.json: the message must not be silent.
@@ -133,13 +135,12 @@ test("sendNotification posts the expected Telegram payload in AWS mode, reading 
             chat_id: "-100123456",
             parse_mode: "HTML",
             text: [
-                "✅ #success · <b>#org_site_release</b> <code>1.4.2</code>",
-                "🌐 #web · 🚀 #production",
+                "✅ <b>Web-App</b> <code>1.4.2</code>",
+                "<blockquote expandable>fix(payments): guard callback\n\nEmpty body &amp; no signature.</blockquote>",
                 `<a href="https://github.com/example-org/site/commit/f00dbabe12345678">f00dbab</a> · 👤 #jane_doe`,
-                "fix(payments): guard callback",
-                "<blockquote expandable>Empty body &amp; no signature.</blockquote>",
+                "#example_co · #web_app\n#success · #web · #production",
                 `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>`,
-            ].join("\n"),
+            ].join("\n\n"),
             link_preview_options: { is_disabled: true },
         });
     } finally {

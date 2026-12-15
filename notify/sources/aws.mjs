@@ -55,7 +55,7 @@ const getCommitInfo = async (authToken, commitSha, repoOwner, repoName, { env, g
  */
 export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now, secrets }) {
     const isSucceed = variables.CODEBUILD_BUILD_SUCCEEDING === "1";
-    const project = (variables.CODEBUILD_PROJECT || "").split(":")[0];
+    const project = env.REPO_NAME || (variables.CODEBUILD_PROJECT || "").split(":")[0];
     let commitUrl, author, commitMessage, durationMs, repoUrl;
 
     const commitId = variables.CODEBUILD_RESOLVED_SOURCE_VERSION;
@@ -74,7 +74,9 @@ export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now
             console.warn(`Warning: ${reason}; falling back to CODEBUILD_GIT_MESSAGE / CODEBUILD_GIT_AUTHOR`);
         }
     }
-    if (!(author && commitMessage) && variables.CODEBUILD_GIT_MESSAGE && variables.CODEBUILD_GIT_AUTHOR) {
+    // Keep author and message from the same commit when the checkout differs from the build source.
+    const completeFallback = variables.CODEBUILD_GIT_MESSAGE && variables.CODEBUILD_GIT_AUTHOR;
+    if ((!author && !commitMessage) || (completeFallback && !(author && commitMessage))) {
         commitMessage = variables.CODEBUILD_GIT_MESSAGE;
         author = variables.CODEBUILD_GIT_AUTHOR;
     }
@@ -96,7 +98,7 @@ export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now
     const prevCommit = variables.CODEBUILD_WEBHOOK_PREV_COMMIT;
 
     return {
-        isSucceed, project, version: variables.META_VERSION, tag, branch, commitUrl, author, commitMessage,
+        isSucceed, organization: repoOwner, project, version: variables.META_VERSION, tag, branch, commitUrl, author, commitMessage,
         shortCommit, headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs,
     };
 }
