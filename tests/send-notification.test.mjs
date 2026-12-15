@@ -8,19 +8,14 @@ import * as util from "node:util";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import * as shim from "../utils/send-notification.mjs";
-import {
-    collectSecrets,
-    redactSecrets,
-    formatErrorForLog,
-    sendNotification,
-} from "../utils/send-notification.mjs";
+import { sendNotification } from "../notify/index.mjs";
+import { collectSecrets } from "../notify/config.mjs";
+import { formatErrorForLog } from "../utils/redact.mjs";
 import {
     FAKE_BOT_TOKEN, FAKE_GH_TOKEN, SOCKET_DROP, assertNoSecrets, captureWarnings, withMockServer,
 } from "./notify/helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SHIM_PATH = path.resolve(__dirname, "../utils/send-notification.mjs");
 const INDEX_PATH = path.resolve(__dirname, "../notify/index.mjs");
 const ARGV = ["node", "telegram-notify-deploy"];
 
@@ -226,12 +221,12 @@ test("sendNotification --dry-run still rejects an invalid configuration, and doe
     assert.match(output, /leak \[REDACTED\] \[REDACTED\]/);
 });
 
-test("the CLI exits non-zero on a configuration error through every entry point", () => {
+test("the CLI exits non-zero on a configuration error directly and through a symlink", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-bin-"));
     const symlinkPath = path.join(dir, "telegram-notify-deploy");
     try {
-        fs.symlinkSync(SHIM_PATH, symlinkPath);
-        for (const entry of [INDEX_PATH, SHIM_PATH, symlinkPath]) {
+        fs.symlinkSync(INDEX_PATH, symlinkPath);
+        for (const entry of [INDEX_PATH, symlinkPath]) {
             const result = spawnSync(process.execPath, [entry, "--release-type=bogus"], { encoding: "utf8", env: { PATH: process.env.PATH, ...GITHUB_ENV } });
             assert.equal(result.status, 255, entry);
             assert.match(result.stderr, /Invalid release type "bogus"/);
@@ -269,23 +264,6 @@ globalThis.fetch = (url, init) => realFetch(String(url).replace("https://api.tel
         assertNoSecrets(result.stderr);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
-    }
-});
-
-test("the 5.x import path still exports the seven names, and redactSecrets defaults to the environment's secrets", () => {
-    assert.deepEqual(Object.keys(shim).sort(), [
-        "collectSecrets", "createSafeHttpError", "formatErrorForLog", "redactSecrets", "sendNotification", "toHashtag", "withRetry",
-    ]);
-    const original = process.env.TELEGRAM_BOT_API_KEY;
-    process.env.TELEGRAM_BOT_API_KEY = FAKE_BOT_TOKEN;
-    try {
-        assertNoSecrets(redactSecrets(`failed with ${FAKE_BOT_TOKEN}`));
-    } finally {
-        if (original === undefined) {
-            delete process.env.TELEGRAM_BOT_API_KEY;
-        } else {
-            process.env.TELEGRAM_BOT_API_KEY = original;
-        }
     }
 });
 

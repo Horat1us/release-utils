@@ -17,6 +17,20 @@ Preview the [message format](docs/telegram-notify.md#message-format) in CI with 
 ### Fixed
 - CodeBuild shows `CODEBUILD_GIT_MESSAGE` even when the artifact lacks `CODEBUILD_GIT_AUTHOR` and GitHub provides no commit details.
 
+### Removed
+- `utils/send-notification.mjs` (#92). It stops working as a script path and as an import path; `notify/index.mjs` now exports only `sendNotification`. The four wrappers that defaulted `secrets` to `collectSecrets()` are gone with it.
+- `aws/codebuild/export-git-env.sh` (#98). It stops working as a script path.
+
+| 5.x | 6.0.0 |
+| --- | --- |
+| `./utils/send-notification.mjs` (script path) | `telegram-notify-deploy` bin, or `./notify/index.mjs` |
+| `sendNotification` | `notify/index.mjs` |
+| `collectSecrets` | `notify/config.mjs` |
+| `toHashtag` | `notify/format.mjs` |
+| `redactSecrets`, `createSafeHttpError`, `formatErrorForLog` | `utils/redact.mjs`; pass `secrets` explicitly (default `[]`), e.g. `redactSecrets(text, collectSecrets())` |
+| `withRetry` | `utils/http.mjs`; pass `secrets` in the options |
+| `./aws/codebuild/export-git-env.sh` (script path) | `codebuild-export-git-env` bin, or `./aws/codebuild/export-git-env.mjs` |
+
 ## [5.2.0] - 2026-12-15
 
 ### Added

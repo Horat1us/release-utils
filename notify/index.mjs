@@ -49,7 +49,7 @@ export const sendNotification = async ({
     return await sendMessage(payload, { apiKey: telegram.apiKey, dryRun: telegram.dryRun, telegramApiBaseUrl, sleep, secrets });
 }
 
-export const isDirectExecution = (metaUrl) => {
+const isDirectExecution = (metaUrl) => {
     if (!process.argv[1]) {
         return false;
     }
@@ -60,7 +60,7 @@ export const isDirectExecution = (metaUrl) => {
     }
 };
 
-export const runCli = () => {
+const runCli = () => {
     sendNotification()
         .then(() => process.exit(0))
         .catch(error => {

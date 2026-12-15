@@ -14,8 +14,6 @@ codebuild-export-git-env > env.json
 
 **Requirements:** `node`, `git` and the `aws` CLI. No CLI arguments or flags are accepted.
 
-`aws/codebuild/export-git-env.sh` is a deprecated alias for the same script.
-
 ## Derived Variables
 
 All 13 variables below are computed by the script, so they always appear in the JSON output (as empty strings if a lookup returns nothing, and as JSON strings even for `"true"` / `"false"`). Trailing newlines are stripped.

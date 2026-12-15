@@ -11,8 +11,6 @@ telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<ta
 ./notify/index.mjs [--release-type=<type>] [--environment=<env>] [--tags=<tag,...>] [--organization=<name>] [--project=<name>] [--url=<url>] [--url-style=link|button] [--actor=<name>] [--commit=<ref>] [--thread-id=<id>] [--silent[=<mode>]] [--dry-run]
 ```
 
-`./utils/send-notification.mjs` is a deprecated alias for the same CLI.
-
 **Requirements:** Node.js 22 or later.
 
 ## Modes
