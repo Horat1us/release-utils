@@ -13,7 +13,10 @@
     "deploy"
   ],
   "type": "module",
-  "main": "./release.mjs",
+  "exports": {
+    "./notify": "./notify/api.mjs",
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "test": "node --test",
     "start": "./release.mjs"

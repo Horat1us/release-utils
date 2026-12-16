@@ -32,6 +32,15 @@ npx --package @horat1us/release-utils <command>
 | `aws-ecs-deploy` | `aws/ecs/deploy.mjs` | Register a new AWS ECS task definition revision and update the service | [docs/aws-ecs-deploy.md](docs/aws-ecs-deploy.md) |
 | `release` | `release.mjs` | Bump semantic version (`meta.json`, `package.json`, or git tag) and tag the release | [docs/release.md](docs/release.md) |
 
+## Entry points
+
+| Import | Provides |
+|---|---|
+| `@horat1us/release-utils/notify` | `sendDeployNotice(deployment, options)`, see [docs/telegram-notify.md](docs/telegram-notify.md#api) |
+| `@horat1us/release-utils/package.json` | The package manifest |
+
+Other files are not importable; the commands above are run as bins.
+
 ## Testing
 
 ```bash

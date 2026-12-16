@@ -13,6 +13,37 @@ telegram-notify-deploy [--release-type=<type>] [--environment=<env>] [--tags=<ta
 
 **Requirements:** Node.js 22 or later.
 
+## API
+
+`sendDeployNotice` sends one notice from explicit values, for code that runs outside a build. It reads no `process.env` and no files, and has no GitHub token or commit lookup: the caller passes the commit data. It validates, renders, routes to topics, applies the silent mode, retries and redacts the bot key exactly as the command does.
+
+```js
+import { sendDeployNotice } from "@horat1us/release-utils/notify";
+
+await sendDeployNotice({
+    status: "failed",              // success | failed | cancelled | superseded (required)
+    organization: "example-org",
+    project: "example-api",
+    environment: "test",           // dev | test | staging | production
+    releaseType: "backend",        // android | ios | web | backend | internal | telegram | package
+    version: "2026.12.16",         // else tag, branch or the short commit hash
+    branch: "main",
+    commit: { sha: "a1b2c3d", url: "https://github.com/example-org/example-api/commit/a1b2c3d", message: "fix: guard callback", author: "developer" },
+    previousCommit: "1111111",     // with repositoryUrl, for the Diff link
+    repositoryUrl: "https://github.com/example-org/example-api",
+    actor: "maintainer",
+    tags: ["hotfix"],
+    releaseUrl: { url: "https://example.com", style: "link" },   // style: link (default) | button
+}, {
+    telegram: { botApiKey, chatId, threadId, threadMap: { "type.backend": 12, default: 3 }, silent: "non-prod" },
+    dryRun: false,
+});
+```
+
+Only `status` is required. `telegram.botApiKey` and `telegram.chatId` are required unless `dryRun` is set. `threadId`, `threadMap` and `silent` follow [Forum topics](#forum-topics) and [Silent notifications](#silent-notifications); `tag` is the ref in the header when there is no `version`. A bad value rejects with a plain `Error` before anything is sent.
+
+The promise resolves with the Telegram message, or with `{ dryRun: true, payload }` under `dryRun`, which also prints the payload like the flag does. When Telegram stays unreachable after the retries, it rejects with an error whose `transient` is `true`, so the caller decides whether that matters; the command exits `0` on the same failure.
+
 ## Modes
 
 The script automatically selects one of two modes based on environment variables:
