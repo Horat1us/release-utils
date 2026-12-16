@@ -72,7 +72,7 @@ export const createHandler = ({
     };
 
     // A pipeline tag as a validated release value: unset when the tag is missing, an error naming the tag when invalid.
-    const tagValue = (tags, tagName, check) => {
+    const tagValue = (tags, tagName, check = () => {}) => {
         const value = trim(tags.find(({ key }) => key === tagName)?.value);
         try {
             value && check(value);
@@ -100,6 +100,7 @@ export const createHandler = ({
         ]);
         const environment = tagValue(tags, trim(vars.RELEASE_ENVIRONMENT_TAG) || "Environment", checkEnvironment);
         const releaseType = tagValue(tags, trim(vars.RELEASE_TYPE_TAG) || "ReleaseType", checkReleaseType);
+        const projectTag = tagValue(tags, trim(vars.RELEASE_PROJECT_TAG) || "ReleaseProject");
 
         const source = actions.find((action) => action.input?.actionTypeId?.category === "Source");
         const sourceVars = source?.output?.outputVariables ?? {};
@@ -116,12 +117,12 @@ export const createHandler = ({
             ? actions.filter((action) => action.status === "Failed").sort((a, b) => time(b.lastUpdateTime) - time(a.lastUpdateTime))[0]
             : undefined;
 
-        const [organization, project] = (repository ?? "").split("/");
+        const [organization, repositoryName] = (repository ?? "").split("/");
         const consoleUrl = `https://${region}.console.aws.amazon.com/codesuite/codepipeline/pipelines/${encodeURIComponent(pipeline)}`
             + `/executions/${encodeURIComponent(executionId)}/timeline?region=${encodeURIComponent(region)}`;
         const sha = sourceVars.CommitId;
         await sendNotice(send, {
-            status, organization: trim(vars.RELEASE_ORGANIZATION) || organization, project, environment, releaseType,
+            status, organization: trim(vars.RELEASE_ORGANIZATION) || organization, project: projectTag || repositoryName, environment, releaseType,
             version: actions.map((action) => action.output?.outputVariables?.META_VERSION).find(Boolean),
             branch: sourceVars.BranchName,
             commit: { sha, message: sourceVars.CommitMessage, author: sourceVars.AuthorDisplayName, url: github && sha ? `${repositoryUrl}/commit/${sha}` : undefined },

@@ -49,12 +49,14 @@ Environment variables of the function. Each Telegram setting can instead be give
 | `RELEASE_ORGANIZATION` | No | repository owner | Organization hashtag override; links keep the repository owner. |
 | `RELEASE_ENVIRONMENT_TAG` | No | `Environment` | Name of the pipeline tag that holds the environment. |
 | `RELEASE_TYPE_TAG` | No | `ReleaseType` | Name of the pipeline tag that holds the release type. |
+| `RELEASE_PROJECT_TAG` | No | `ReleaseProject` | Name of the pipeline tag that holds the project name. |
 | `GITHUB_SERVER_URL` | No | `https://github.com` | Base of repository and commit links, for GitHub Enterprise. |
 
 ## Where the notice comes from
 
 - **Pipeline tags:** the `Environment` tag (`dev`, `test`, `staging`, `production`) and the `ReleaseType` tag (`android`, `ios`, `web`, `backend`, `internal`, `telegram`, `package`). A missing tag leaves the value unset; an invalid value is a configuration error that names the tag.
-- **Source action** (the action of category `Source`): `CommitId`, `CommitMessage`, `AuthorDisplayName`, `BranchName` and `FullRepositoryName` (`owner/repo`, split into organization and project). The commit link, the repository link and the Diff against the previous commit appear only when `ProviderType` is `GitHub`.
+- **Project:** the `ReleaseProject` tag names the project in the header and its hashtag, so pipelines that build from one repository can be told apart. Without the tag, or with an empty value, the project is the repository name. The organization, the commit link and the repository link still come from the source action. The default is not `Project`, a tag often used for cost allocation with a wider name than one pipeline.
+- **Source action** (the action of category `Source`): `CommitId`, `CommitMessage`, `AuthorDisplayName`, `BranchName` and `FullRepositoryName` (`owner/repo`, split into organization and project, unless the `ReleaseProject` tag names it). The commit link, the repository link and the Diff against the previous commit appear only when `ProviderType` is `GitHub`.
 - **Version:** the `META_VERSION` output variable of any action. Without it the header shows the branch. Export it from a CodeBuild action in `buildspec.yml`:
 
   ```yaml
