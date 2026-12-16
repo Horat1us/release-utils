@@ -143,6 +143,20 @@ const exampleCases = [
         ],
     },
 ];
+exampleCases.push({
+    name: "failed pipeline run",
+    deployment: {
+        status: "failed", organization: "example-org", project: "example-api", version: "2026.12.16", releaseType: "backend", environment: "test",
+        run: { provider: "AWS", label: "CodePipeline", url: "https://console.aws.amazon.com/codesuite/x", durationMs: 302_000 },
+        failedStep: "Build / Build",
+    },
+    expected: [
+        "🛑🧪 <b>example-api</b> <code>2026.12.16</code>",
+        "Failed at <b>Build / Build</b>",
+        "#example_org · #example_api\n#failed · #backend · #test",
+        'AWS <a href="https://console.aws.amazon.com/codesuite/x">CodePipeline</a> (5m 2s)',
+    ],
+});
 for (const { name, deployment, expected } of exampleCases) {
     test(`sendDeployNotice renders the ${name} example`, async () => {
         const { requests, caught } = await send({ status: "success", ...deployment }, { telegram: TELEGRAM });

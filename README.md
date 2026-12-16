@@ -37,6 +37,7 @@ npx --package @horat1us/release-utils <command>
 | Import | Provides |
 |---|---|
 | `@horat1us/release-utils/notify` | `sendDeployNotice(deployment, options)`, see [docs/telegram-notify.md](docs/telegram-notify.md#api) |
+| `@horat1us/release-utils/notify/aws-codepipeline` | `handler(event)`, an AWS Lambda handler for CodePipeline execution events, see [docs/aws-codepipeline-notify.md](docs/aws-codepipeline-notify.md) |
 | `@horat1us/release-utils/package.json` | The package manifest |
 
 Other files are not importable; the commands above are run as bins.

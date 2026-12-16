@@ -12,6 +12,8 @@ import { sendDeployNoticeWith } from "./deliver.mjs";
  *   commit?: { sha?: string, url?: string, message?: string, author?: string },
  *   previousCommit?: string, repositoryUrl?: string, actor?: string, tags?: string[],
  *   releaseUrl?: { url: string, style?: 'link'|'button' },
+ *   run?: { provider?: string, label: string, url: string, number?: string|number, durationMs?: number },
+ *   failedStep?: string,
  * }} deployment
  * @param {{
  *   telegram: { botApiKey?: string, chatId?: string|number, threadId?: number,

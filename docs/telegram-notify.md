@@ -34,15 +34,19 @@ await sendDeployNotice({
     actor: "maintainer",
     tags: ["hotfix"],
     releaseUrl: { url: "https://example.com", style: "link" },   // style: link (default) | button
+    run: { provider: "AWS", label: "CodePipeline", url: "https://console.aws.amazon.com/…", durationMs: 302000 },
+    failedStep: "Build / Build",   // shown only when status is failed
 }, {
     telegram: { botApiKey, chatId, threadId, threadMap: { "type.backend": 12, default: 3 }, silent: "non-prod" },
     dryRun: false,
 });
 ```
 
-Only `status` is required. `telegram.botApiKey` and `telegram.chatId` are required unless `dryRun` is set. `threadId`, `threadMap` and `silent` follow [Forum topics](#forum-topics) and [Silent notifications](#silent-notifications); `tag` is the ref in the header when there is no `version`. A bad value rejects with a plain `Error` before anything is sent.
+Only `status` is required. `telegram.botApiKey` and `telegram.chatId` are required unless `dryRun` is set. `threadId`, `threadMap` and `silent` follow [Forum topics](#forum-topics) and [Silent notifications](#silent-notifications); `tag` is the ref in the header when there is no `version`. `run` is the first item of the CI line (`AWS CodePipeline (5m 2s)`, linked), and `failedStep` adds the `Failed at` line of a failed notice (see [Message format](#message-format)). A bad value rejects with a plain `Error` before anything is sent.
 
 The promise resolves with the Telegram message, or with `{ dryRun: true, payload }` under `dryRun`, which also prints the payload like the flag does. When Telegram stays unreachable after the retries, it rejects with an error whose `transient` is `true`, so the caller decides whether that matters; the command exits `0` on the same failure.
+
+To notify from the outcome of an AWS CodePipeline execution, use the Lambda handler [`@horat1us/release-utils/notify/aws-codepipeline`](aws-codepipeline-notify.md), which builds the deployment from the execution and calls this API.
 
 ## Modes
 
