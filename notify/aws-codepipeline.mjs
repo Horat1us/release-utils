@@ -101,6 +101,7 @@ export const createHandler = ({
         const environment = tagValue(tags, trim(vars.RELEASE_ENVIRONMENT_TAG) || "Environment", checkEnvironment);
         const releaseType = tagValue(tags, trim(vars.RELEASE_TYPE_TAG) || "ReleaseType", checkReleaseType);
         const projectTag = tagValue(tags, trim(vars.RELEASE_PROJECT_TAG) || "ReleaseProject");
+        const organizationTag = tagValue(tags, trim(vars.RELEASE_ORGANIZATION_TAG) || "ReleaseOrganization");
 
         const source = actions.find((action) => action.input?.actionTypeId?.category === "Source");
         const sourceVars = source?.output?.outputVariables ?? {};
@@ -122,7 +123,7 @@ export const createHandler = ({
             + `/executions/${encodeURIComponent(executionId)}/timeline?region=${encodeURIComponent(region)}`;
         const sha = sourceVars.CommitId;
         await sendNotice(send, {
-            status, organization: trim(vars.RELEASE_ORGANIZATION) || organization, project: projectTag || repositoryName, environment, releaseType,
+            status, organization: trim(vars.RELEASE_ORGANIZATION) || organizationTag || organization, project: projectTag || repositoryName, environment, releaseType,
             version: actions.map((action) => action.output?.outputVariables?.META_VERSION).find(Boolean),
             branch: sourceVars.BranchName,
             commit: { sha, message: sourceVars.CommitMessage, author: sourceVars.AuthorDisplayName, url: github && sha ? `${repositoryUrl}/commit/${sha}` : undefined },
