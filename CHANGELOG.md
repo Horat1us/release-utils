@@ -1,5 +1,10 @@
 # Changelog
 
+## [6.2.0] - 2026-12-16
+
+### Deprecated
+- `docker-build-nginx`: it prints a warning on stderr and still builds. Commit a `Dockerfile` starting from `bobra/nginx:<version>-static` and build it with `CONTAINER_NAME=nginx docker-build <directory> Dockerfile`, so the base image tag lives in your repository instead of in this package. [The guide](docs/docker-nginx.md#migrating-to-docker-build) has the `Dockerfile` for each mode (#119).
+
 ## [6.1.0] - 2026-12-16
 
 ### Added

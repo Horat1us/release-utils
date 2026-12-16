@@ -2,6 +2,8 @@
 
 Build and push static/SPA Docker images based on `docker.io/bobra/nginx`.
 
+> **Deprecated.** `docker-build-nginx` prints a warning and will be removed in 7.0.0. Use a `Dockerfile` with [`docker-build`](docker-build.md): see [Migrating to `docker-build`](#migrating-to-docker-build).
+
 ## `docker-build-nginx`
 
 Builds an nginx image serving static files from a directory, pushes it to AWS ECR (in CodeBuild) or Docker Hub (locally), and writes `imagedefinitions.json`.
@@ -94,3 +96,22 @@ Build with your own nginx config:
 ```bash
 NGINX_STATIC_CONF=nginx/static.conf docker-build-nginx dist
 ```
+
+## Migrating to `docker-build`
+
+`docker.io/bobra/nginx:<version>-static` serves `/static` with the same `static.conf` as root-serve mode, and its `static-fallback` script points the SPA fallback at another file. Commit a `Dockerfile` next to your build directory and build it with:
+
+```bash
+CONTAINER_NAME=nginx docker-build dist Dockerfile
+```
+
+`CONTAINER_NAME=nginx` keeps the container name in `imagedefinitions.json` (`docker-build` defaults to `app`). `IMAGE_REPOSITORY`, `IMAGE_TAG` and the registry work the same way. To pin the digest as this command does, use `bobra/nginx:1.31.4.4-static@sha256:2f0a4c3333c68ac1253731c20be986ca68a9e3a19ce9553fb7314137437f558d`.
+
+| `docker-build-nginx` | `Dockerfile` |
+|---|---|
+| `docker-build-nginx dist` | `FROM bobra/nginx:1.31.4.4-static`<br>`COPY . /static/` |
+| `docker-build-nginx dist 404.html` | the same, plus `RUN static-fallback /404.html` |
+| `NGINX_BASE_PATH=/cabinet docker-build-nginx dist` | `FROM bobra/nginx:1.31.4.4-static`<br>`COPY . /static/cabinet/`<br>`RUN static-fallback /cabinet/index.html` |
+| `NGINX_STATIC_CONF=nginx/static.conf docker-build-nginx dist` | `FROM bobra/nginx:1.31.4.4-static`<br>`COPY dist/ /static/`<br>`COPY nginx/static.conf /etc/nginx/static.conf`<br>built with `docker-build . Dockerfile`, with `node_modules` in `.dockerignore` |
+
+With a base path, the image serves the files under `/cabinet/` with the same caching as root-serve mode. Unlike `NGINX_BASE_PATH`, `/cabinet` redirects to `/cabinet/`, and other paths also get the fallback page.

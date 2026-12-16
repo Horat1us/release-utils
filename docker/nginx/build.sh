@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+echo "Warning: docker-build-nginx is deprecated and will be removed in 7.0.0. Commit a Dockerfile FROM bobra/nginx:<version>-static and build it with CONTAINER_NAME=nginx docker-build <directory> Dockerfile: https://github.com/horat1us-oss/release-utils/blob/master/docs/docker-nginx.md#migrating-to-docker-build" >&2
+
 IMAGE_REPOSITORY=${IMAGE_REPOSITORY-$( (jq '.name' package.json 2>/dev/null || basename "$(pwd)") | sed 's/[^a-z\/]//g')}
 CONTAINER_NAME=${CONTAINER_NAME-"nginx"}
 NGINX_BASE_IMAGE=${NGINX_BASE_IMAGE-"docker.io/bobra/nginx:1.31.4.4@sha256:66aef2a3ddd4028eaa78fa333ca384943a99e92aa43c0e8eeffc3e8aa483afea"}
