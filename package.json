@@ -37,7 +37,8 @@
     "docker-build": "docker/build.sh",
     "telegram-notify-deploy": "notify/index.mjs",
     "aws-ecs-deploy": "aws/ecs/deploy.mjs",
-    "codebuild-export-git-env": "aws/codebuild/export-git-env.mjs"
+    "codebuild-export-git-env": "aws/codebuild/export-git-env.mjs",
+    "export-json-env": "env/export-json.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -59,6 +60,7 @@
     "utils/",
     "notify/",
     "aws/",
-    "docker/"
+    "docker/",
+    "env/"
   ]
 }
