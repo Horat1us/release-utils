@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [6.0.0] - 2026-12-16
 
 ### Breaking Changes
 - Telegram previews in 6.0.0 start with the outcome, project name, mobile platform when applicable, and version, branch or short hash (e.g. `🛑🧪 personal-area 2026.12.8`). The hashtag lines no longer include release type or environment emojis. Only dev, test and staging show an environment marker in the header (#102).
@@ -27,7 +27,7 @@ Preview the [message format](docs/telegram-notify.md#message-format) in CI with 
 - CodeBuild shows `CODEBUILD_GIT_MESSAGE` even when the artifact lacks `CODEBUILD_GIT_AUTHOR` and GitHub provides no commit details.
 
 ### Removed
-- `utils/send-notification.mjs` (#92). It stops working as a script path and as an import path; `notify/index.mjs` now exports only `sendNotification`. The four wrappers that defaulted `secrets` to `collectSecrets()` are gone with it.
+- `utils/send-notification.mjs` (#92). It stops working as a script path and as an import path. The four wrappers that defaulted `secrets` to `collectSecrets()` are gone with it.
 - `aws/codebuild/export-git-env.sh` (#98). It stops working as a script path.
 
 | 5.x | 6.0.0 |

@@ -245,7 +245,7 @@ A `GIT_COMMIT_*` value set in the environment always wins over git, so any of th
 The GitHub lookup and `GITHUB_AUTH_TOKEN` are deprecated and will be removed. While `GITHUB_AUTH_TOKEN` is set, the script prints a warning that names the variable (never its value) and the lookup still runs. The alternatives need no token:
 
 - A source with git history: `codebuild-export-git-env` writes `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` to `env.json`, and the script uses them.
-- The CodePipeline handler, which takes the commit from the pipeline's source action.
+- The [CodePipeline handler](aws-codepipeline-notify.md), which takes the commit from the pipeline's source action.
 
 `REPO_OWNER` and `REPO_NAME` are not deprecated: they give the organization, project and links.
 
