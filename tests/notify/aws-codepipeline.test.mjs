@@ -159,6 +159,21 @@ const textCases = [
         expected: SUCCESS_TEXT.replace("✅", "✅🧪").replace("#success · #backend · #production", "#success · #web · #test"),
     },
     {
+        name: "a ReleaseProject tag names the project; links and the organization keep the repository",
+        events: [event("SUCCEEDED")], aws: fakes({ tags: [...TAGS, { key: "ReleaseProject", value: "example-api-worker" }] }),
+        expected: SUCCESS_TEXT.replace("<b>example-api</b>", "<b>example-api-worker</b>").replace("#example_api\n", "#example_api_worker\n"),
+    },
+    {
+        name: "RELEASE_PROJECT_TAG sets the project tag name",
+        events: [event("SUCCEEDED")], env: { ...ENV, RELEASE_PROJECT_TAG: "Name" },
+        aws: fakes({ tags: [...TAGS, { key: "ReleaseProject", value: "ignored" }, { key: "Name", value: "example-api-worker" }] }),
+        expected: SUCCESS_TEXT.replace("<b>example-api</b>", "<b>example-api-worker</b>").replace("#example_api\n", "#example_api_worker\n"),
+    },
+    {
+        name: "a whitespace-only ReleaseProject tag falls back to the repository name",
+        events: [event("SUCCEEDED")], aws: fakes({ tags: [...TAGS, { key: "ReleaseProject", value: "  " }] }), expected: SUCCESS_TEXT,
+    },
+    {
         name: "RELEASE_ORGANIZATION overrides the organization hashtag",
         events: [event("SUCCEEDED")], env: { ...ENV, RELEASE_ORGANIZATION: "example-group" },
         expected: SUCCESS_TEXT.replace("#example_org ·", "#example_group ·"),

@@ -1,5 +1,10 @@
 # Changelog
 
+## [6.1.0] - 2026-12-16
+
+### Added
+- The CodePipeline handler reads the project from the `ReleaseProject` pipeline tag, or from the tag named by `RELEASE_PROJECT_TAG`, so pipelines that build from one repository are reported under their own names. The tag sets the header and the project hashtag; the organization and the links still come from the source action. Without the tag, or with an empty value, the project is the repository name as before. See [the guide](docs/aws-codepipeline-notify.md#where-the-notice-comes-from) (#121).
+
 ## [6.0.0] - 2026-12-16
 
 ### Breaking Changes
