@@ -47,6 +47,7 @@ export const collectSecrets = (env = process.env) => {
         }
     }
 
+    // GITHUB_AUTH_TOKEN is not read, but a token left in a build must still be redacted.
     const githubToken = env.GITHUB_AUTH_TOKEN;
     if (typeof githubToken === "string" && githubToken.trim().length > 0) {
         const trimmed = githubToken.trim();
