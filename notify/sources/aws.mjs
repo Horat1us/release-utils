@@ -99,6 +99,8 @@ export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now
 
     return {
         status, organization: repoOwner, project, version: variables.META_VERSION, tag, branch, commitUrl, author, commitMessage,
-        shortCommit, headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs,
+        shortCommit, headCommit, prevCommit, repoUrl,
+        // A link needs both the number and the URL.
+        run: buildNumber && buildUrl ? { provider: "AWS", label: "CodeBuild", number: buildNumber, url: buildUrl, durationMs } : undefined,
     };
 }

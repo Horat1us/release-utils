@@ -35,7 +35,7 @@ const messageCases = [
             commitMessage: "chore(release): 5.2.0 (#101)", author: "horat1us",
             commitUrl: "https://github.com/horat1us-oss/release-utils/commit/1b6b04f",
             repoUrl: "https://github.com/horat1us-oss/release-utils", prevCommit: "1111111",
-            runUrl: "https://ci.example.com/142", runNumber: "142",
+            run: { label: "GitHub Actions", number: "142", url: "https://ci.example.com/142" },
         },
         config: { ...release, releaseType: "package", tags: "staged" },
         expected: [
@@ -53,7 +53,7 @@ const messageCases = [
             commitMessage: "fix(payment): handle duplicate payment callbacks\r\n\r\nPrevent processing the same transaction twice.\r\nAdd regression coverage for repeated callbacks.\r\n",
             commitUrl: "https://github.com/example-org/example-api/commit/a1b2c3d",
             repoUrl: "https://github.com/example-org/example-api",
-            buildUrl: "https://ci.example.com/2847", buildNumber: "2847", durationMs: 134000,
+            run: { provider: "AWS", label: "CodeBuild", number: "2847", url: "https://ci.example.com/2847", durationMs: 134000 },
         },
         config: { ...release, releaseType: "backend", actor: "maintainer" },
         expected: [
@@ -71,7 +71,7 @@ const messageCases = [
             commitMessage: "feat(auth): introduce biometric authentication",
             commitUrl: "https://github.com/example-org/personal-area/commit/f3a42bc",
             repoUrl: "https://github.com/example-org/personal-area",
-            buildUrl: "https://ci.example.com/1842", buildNumber: "1842", durationMs: 48000,
+            run: { provider: "AWS", label: "CodeBuild", number: "1842", url: "https://ci.example.com/1842", durationMs: 48000 },
         },
         config: { releaseType: "web", environment: "test" },
         expected: [
@@ -89,7 +89,7 @@ const messageCases = [
             commitMessage: "feat(mobile): add push notification preferences",
             commitUrl: "https://github.com/example-org/personal-area/commit/12ab34c",
             repoUrl: "https://github.com/example-org/personal-area",
-            runUrl: "https://ci.example.com/512", runNumber: "512",
+            run: { label: "GitHub Actions", number: "512", url: "https://ci.example.com/512" },
         },
         config: { ...release, releaseType: "android" },
         expected: [
@@ -199,17 +199,17 @@ test("buildPayload shows the branch before the author, and the tag as the versio
 });
 
 test("buildPayload adds the build duration to the CodeBuild link", () => {
-    const codeBuild = { buildNumber: "42", buildUrl: "https://example.com/?a=1&b=2" };
+    const codeBuild = { provider: "AWS", label: "CodeBuild", number: "42", url: "https://example.com/?a=1&b=2" };
     for (const [durationMs, duration] of [[42_000, " (42s)"], [134_000, " (2m 14s)"], [3_900_000, " (1h 5m)"], [undefined, ""]]) {
-        assert.equal(lines({ ...codeBuild, durationMs }).at(-1), `AWS <a href="https://example.com/?a=1&amp;b=2">CodeBuild #42</a>${duration}`);
+        assert.equal(lines({ run: { ...codeBuild, durationMs } }).at(-1), `AWS <a href="https://example.com/?a=1&amp;b=2">CodeBuild #42</a>${duration}`);
     }
 });
 
 test("buildPayload links the GitHub Actions run", () => {
     const link = `<a href="https://github.example.com/org/repo/actions/runs/1">GitHub Actions`;
-    const runUrl = "https://github.example.com/org/repo/actions/runs/1";
-    assert.equal(lines({ runUrl, runNumber: "128" }).at(-1), `${link} #128</a>`);
-    assert.equal(lines({ runUrl }).at(-1), `${link}</a>`);
+    const run = { label: "GitHub Actions", url: "https://github.example.com/org/repo/actions/runs/1" };
+    assert.equal(lines({ run: { ...run, number: "128" } }).at(-1), `${link} #128</a>`);
+    assert.equal(lines({ run }).at(-1), `${link}</a>`);
 });
 
 test("buildPayload adds a Diff link only when the previous commit is known and differs", () => {
@@ -217,7 +217,7 @@ test("buildPayload adds a Diff link only when the previous commit is known and d
     const curr = "2".repeat(40);
     const diff = (prevCommit) => lines({ ...COMMIT, repoUrl: "https://github.com/org/repo", headCommit: curr, prevCommit }).at(-1);
     assert.equal(diff(prev), `<a href="https://github.com/org/repo/compare/${prev}...${curr}">Diff</a>`);
-    assert.equal(lines({ buildNumber: "42", buildUrl: "https://example.com/42", repoUrl: "https://github.com/org/repo", headCommit: curr, prevCommit: prev }).at(-1),
+    assert.equal(lines({ run: { provider: "AWS", label: "CodeBuild", number: "42", url: "https://example.com/42" }, repoUrl: "https://github.com/org/repo", headCommit: curr, prevCommit: prev }).at(-1),
         `AWS <a href="https://example.com/42">CodeBuild #42</a> · <a href="https://github.com/org/repo/compare/${prev}...${curr}">Diff</a>`);
     for (const skipped of ["0".repeat(40), curr, undefined]) {
         assert.equal(diff(skipped), "#success · #web");
@@ -261,7 +261,7 @@ test("buildPayload sends silently by mode, outcome and environment", () => {
 
 test("buildPayload puts the release URL on an Open link or an Open button, or nowhere", () => {
     const releaseUrl = (style) => ({ url: "https://example.com/?a=1&b=2", style });
-    const link = build({ ...COMMIT, runUrl: "https://github.com/org/repo/actions/runs/7" }, { releaseUrl: releaseUrl("link") });
+    const link = build({ ...COMMIT, run: { label: "GitHub Actions", url: "https://github.com/org/repo/actions/runs/7" } }, { releaseUrl: releaseUrl("link") });
     assert.equal(link.text.split("\n").at(-1), `<a href="https://github.com/org/repo/actions/runs/7">GitHub Actions</a> · <a href="https://example.com/?a=1&amp;b=2">Open ↗</a>`);
     assert.equal(link.reply_markup, undefined);
 

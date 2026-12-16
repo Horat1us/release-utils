@@ -77,14 +77,20 @@ AWS CodeBuild #2847 (2m 14s) · Diff · Open ↗
 
 GitHub splits `GITHUB_REPOSITORY` into owner and repository. CodeBuild uses `REPO_OWNER` and `REPO_NAME` independently, even without a token. If the name is missing, it uses the part of `CODEBUILD_PROJECT` before `:`. An unknown organization has no hashtag. For a stable display across builds, use `--organization=Example-Org --project=example-api` or set `RELEASE_ORGANIZATION` and `RELEASE_PROJECT`. These only affect presentation. Lookups and links keep the original repository.
 
-Blank lines separate the following sections. Empty sections are omitted. Forum routing does not affect the text.
+Blank lines separate the following sections. Empty sections are omitted. Forum routing does not affect the text. A failed notice that knows the failed step has one more section right after the header, `Failed at <b>Deploy</b>` (the other statuses never show it):
+
+```text
+🛑 example-api 2026.12.15
+
+Failed at Deploy
+```
 
 1. The status emoji (see [Release status](#release-status)) is followed immediately by 🛠️ for dev, 🧪 for test or 🔬 for staging. Production and an unset environment have no marker. The bold project keeps its spelling and punctuation. Mobile releases add ` · Android` or ` · iOS`. The version in `<code>` comes from CodeBuild as described above or the GitHub tag (`GITHUB_REF_TYPE=tag`). Without a version the header uses the branch, then the short hash.
 2. One `<blockquote expandable>` contains the complete commit message, including a single-line subject. Internal blank lines and indentation are preserved.
 3. The branch in `<code>` (`CODEBUILD_GIT_BRANCH` unless it is `HEAD`, or `GITHUB_REF_NAME` unless the ref is a tag; for a pull request GitHub gives `<number>/merge`), the short commit hash, linked to the commit (plain text: the Bot API does not allow `<code>` inside a link), `👤 #author`, and `▶️ #actor`, who started the release (see `--actor`), unless it is the same hashtag as the author. The link appears only when both the hash and the commit URL are known. The hash is the first 7 characters of the `/commit/<sha>` part of the commit URL, so the hash and the link name the same commit; without one, of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub; see `--commit`).
 4. Organization and project hashtags share one line. The next contains the status hashtag (such as `#success`), release type, environment and custom tags, in order. Only the first occurrence of each normalized hashtag is kept across both lines.
 5. The CI line, items joined by ` · `:
-   - AWS CodeBuild: the CodeBuild link, with the time from `CODEBUILD_START_TIME` to when the notifier runs (`42s`, `2m 14s`, `1h 5m`); a start time that is not a number, in the future or 24 h or more ago is ignored.
+   - The CI run, always first: `[provider ]<link>[ (duration)]`, where the link is `<label>[ #<number>]` to the run URL, and nothing when there is no URL. AWS CodeBuild: `AWS CodeBuild #<CODEBUILD_BUILD_NUMBER>` (shown when both the number and `CODEBUILD_BUILD_URL` are set), with the time from `CODEBUILD_START_TIME` to when the notifier runs (`42s`, `2m 14s`, `1h 5m`); a start time that is not a number, in the future or 24 h or more ago is ignored.
    - GitHub: a `GitHub Actions #<GITHUB_RUN_NUMBER>` link (no number when `GITHUB_RUN_NUMBER` is unset) to `<GITHUB_SERVER_URL>/<GITHUB_REPOSITORY>/actions/runs/<GITHUB_RUN_ID>`, when `GITHUB_RUN_ID` is set.
    - `Diff`, a GitHub compare link from the previous to the current commit, when the previous commit is known, is not all zeros and differs from the current one. AWS CodeBuild: `CODEBUILD_WEBHOOK_PREV_COMMIT` (webhook-triggered builds only) to `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT`, in `https://github.com/<REPO_OWNER>/<REPO_NAME>`. GitHub: `GITHUB_EVENT_BEFORE` to `GITHUB_SHA` (or the `--commit` one).
    - `Open ↗`, a link to the release URL, in the `link` style (see [Release URL](#release-url)).

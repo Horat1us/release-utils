@@ -59,7 +59,7 @@ test("loadContext maps the CodeBuild variables to the deploy context", async () 
         status: "success", organization: "example-org", project: "site", version: "1.4.2", tag: "v1.4.2", branch: "master",
         commitUrl: undefined, author: "Fallback Author", commitMessage: "fallback message", shortCommit: "2222222",
         headCommit: "2".repeat(40), prevCommit: "1".repeat(40), repoUrl: "https://github.com/example-org/site",
-        buildNumber: "42", buildUrl: "https://console.aws.amazon.com/codebuild/42", durationMs: 42_000,
+        run: { provider: "AWS", label: "CodeBuild", number: "42", url: "https://console.aws.amazon.com/codebuild/42", durationMs: 42_000 },
     });
     assert.equal((await load({ ...ENV_JSON, CODEBUILD_GIT_BRANCH: "HEAD" })).branch, undefined);
     assert.equal((await load({ ...ENV_JSON, CODEBUILD_BUILD_SUCCEEDING: "0" })).status, "failed");
@@ -73,7 +73,8 @@ test("loadContext keeps an artifact commit message even without an author", asyn
 
 test("loadContext ignores a start time in the future, a day old or not a number", async () => {
     for (const startTime of [NOW + 1000, NOW - 24 * 60 * 60 * 1000, "not-a-number"]) {
-        assert.equal((await load({ ...ENV_JSON, CODEBUILD_START_TIME: String(startTime) })).durationMs, undefined, String(startTime));
+        const variables = { ...ENV_JSON, CODEBUILD_BUILD_NUMBER: "42", CODEBUILD_BUILD_URL: "https://console.aws.amazon.com/codebuild/42", CODEBUILD_START_TIME: String(startTime) };
+        assert.equal((await load(variables)).run.durationMs, undefined, String(startTime));
     }
 });
 
