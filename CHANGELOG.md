@@ -19,6 +19,7 @@ Preview the [message format](docs/telegram-notify.md#message-format) in CI with 
 
 ### Deprecated
 - `FAILURE` for `telegram-notify-deploy`: use `RELEASE_STATUS` (e.g. `RELEASE_STATUS: ${{ job.status }}`). It still works when no status is set, but setting it prints a warning, and so does setting both (the status wins).
+- The GitHub commit lookup of `telegram-notify-deploy` in AWS CodeBuild mode and its `GITHUB_AUTH_TOKEN`: setting the token prints a warning naming the variable, and the lookup still runs. Take the commit from git history in `env.json` (`codebuild-export-git-env` writes `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR`) or from the CodePipeline handler. `REPO_OWNER` and `REPO_NAME` are not deprecated (#112).
 
 ### Fixed
 - CodeBuild shows `CODEBUILD_GIT_MESSAGE` even when the artifact lacks `CODEBUILD_GIT_AUTHOR` and GitHub provides no commit details.
