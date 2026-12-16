@@ -69,6 +69,8 @@ export const sendDeployNoticeWith = async (deployment, options, internals = {}) 
         headCommit: commit.sha,
         prevCommit: rest.previousCommit,
         repoUrl: rest.repositoryUrl,
+        run: rest.run,
+        failedStep: rest.failedStep,
     };
     // The key is redacted raw, trimmed, URL-encoded and base64-encoded.
     const secrets = apiKey
