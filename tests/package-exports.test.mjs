@@ -33,6 +33,12 @@ test("the notify entry point exports sendDeployNotice", () => {
     assert.equal(result.stdout.trim(), "sendDeployNotice");
 });
 
+test("the aws-codepipeline entry point exports handler without the AWS SDK installed", () => {
+    const result = importFromApp(`${PACKAGE}/notify/aws-codepipeline`);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.trim().split(",").includes("handler"), result.stdout);
+});
+
 for (const internal of ["notify/config.mjs", "notify/deliver.mjs", "utils/redact.mjs", "utils/http.mjs", "release.mjs"]) {
     test(`${internal} cannot be imported through the package name`, () => {
         const result = importFromApp(`${PACKAGE}/${internal}`);

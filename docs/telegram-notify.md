@@ -46,6 +46,8 @@ Only `status` is required. `telegram.botApiKey` and `telegram.chatId` are requir
 
 The promise resolves with the Telegram message, or with `{ dryRun: true, payload }` under `dryRun`, which also prints the payload like the flag does. When Telegram stays unreachable after the retries, it rejects with an error whose `transient` is `true`, so the caller decides whether that matters; the command exits `0` on the same failure.
 
+To notify from the outcome of an AWS CodePipeline execution, use the Lambda handler [`@horat1us/release-utils/notify/aws-codepipeline`](aws-codepipeline-notify.md), which builds the deployment from the execution and calls this API.
+
 ## Modes
 
 The script automatically selects one of two modes based on environment variables:
