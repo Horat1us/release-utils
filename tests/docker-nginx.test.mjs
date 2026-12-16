@@ -63,6 +63,15 @@ fi
     }
 }
 
+test("docker/nginx/build.sh prints one deprecation warning and still builds", () => {
+    const { result, argv } = runNginxBuild();
+
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    assert.equal(result.stderr.match(/docker-build-nginx is deprecated/g)?.length, 1, result.stderr);
+    assert.match(result.stderr, /CONTAINER_NAME=nginx docker-build <directory> Dockerfile/);
+    assert.ok(argv.includes("push docker.io/exampleapp:1.2.3"), argv);
+});
+
 test("docker/nginx/build.sh root mode replaces /index.html with the fallback file", () => {
     for (const [args, fallback] of [[["dist"], "index.html"], [["dist", "404.html"], "404.html"]]) {
         const { result, argv, dockerfile } = runNginxBuild({ args });
