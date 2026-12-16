@@ -5,9 +5,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as util from "node:util";
 
-import { sendDeployNotice } from "../notify/api.mjs";
-import { sendDeployNoticeWith } from "../notify/deliver.mjs";
-import { FAKE_BOT_TOKEN, assertNoSecrets, captureWarnings, withMockServer } from "./notify/helpers.mjs";
+import { sendDeployNotice } from "../../notify/api.mjs";
+import { sendDeployNoticeWith } from "../../notify/deliver.mjs";
+import { FAKE_BOT_TOKEN, assertNoSecrets, captureWarnings, withMockServer } from "./helpers.mjs";
 
 const DEPLOYMENT = { status: "success", organization: "example-org", project: "example-api", releaseType: "backend", environment: "production" };
 const TELEGRAM = { botApiKey: FAKE_BOT_TOKEN, chatId: "-100123456" };

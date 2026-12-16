@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildPayload } from "../notify/format.mjs";
+import { buildPayload } from "../../notify/format.mjs";
 
 const render = (context) => buildPayload(
     { status: "success", project: "example-api", ...context },

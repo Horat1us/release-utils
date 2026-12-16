@@ -4,8 +4,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { sendNotification } from "../notify/index.mjs";
-import { FAKE_BOT_TOKEN, FAKE_GH_TOKEN, assertNoSecrets, captureWarnings, withMockServer } from "./notify/helpers.mjs";
+import { sendNotification } from "../../notify/index.mjs";
+import { FAKE_BOT_TOKEN, FAKE_GH_TOKEN, assertNoSecrets, captureWarnings, withMockServer } from "./helpers.mjs";
 
 const DEPRECATION = /GITHUB_AUTH_TOKEN is deprecated/;
 
