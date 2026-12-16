@@ -3,7 +3,7 @@ import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
 /**
  * What a CI source reports about a deploy. Raw values only; HTML is rendered by `buildPayload`.
  * @typedef {Object} DeployContext
- * @property {boolean} isSucceed
+ * @property {'success'|'failed'|'cancelled'|'superseded'} status
  * @property {string} [organization]
  * @property {string} [project]
  * @property {string} [version] META_VERSION only
@@ -29,6 +29,9 @@ export const toHashtag = (value) => {
         .replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
     return tag && !/^\d+$/.test(tag) ? `#${tag}` : null;
 };
+
+// The header emoji of each status; the hashtag is the status name.
+const STATUS_EMOJI = { success: "✅", failed: "🛑", cancelled: "⏹️", superseded: "⏭️" };
 
 const COMMIT_SHA_IN_URL = /\/commit\/([0-9a-f]{7,40})/i;
 
@@ -57,9 +60,10 @@ const formatDuration = (ms) => {
         : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
 };
 
-// Telegram `disable_notification`: the message arrives without sound. Failures stay loud unless `always`.
-const isSilent = (mode, isSucceed, environment) => mode === 'always'
-    || (isSucceed && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
+// Telegram `disable_notification`: the message arrives without sound. Failures stay loud unless `always`;
+// cancelled and superseded runs follow the success rules.
+const isSilent = (mode, status, environment) => mode === 'always'
+    || (status !== 'failed' && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
 
 function classificationLines(identity, classification) {
     const seen = new Set();
@@ -86,7 +90,7 @@ function classificationLines(identity, classification) {
 export function buildPayload(context, config) {
     const { chatId, silentMode, releaseType, environment, releaseUrl, tags = "", actor } = config;
     let {
-        isSucceed, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
+        status, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
         headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs, runUrl, runNumber,
     } = context;
 
@@ -96,15 +100,14 @@ export function buildPayload(context, config) {
     shortCommit = (urlCommit || shortCommit)?.slice(0, 7);
     headCommit = headCommit || urlCommit;
 
-    const status = isSucceed ? "✅" : "🛑";
     const marker = ENVIRONMENTS[environment]?.emoji || "";
     const platform = RELEASE_TYPES[releaseType]?.platform;
     const title = [project && `<b>${escapeHtml(project)}</b>`, platform].filter(Boolean).join(" · ");
     const ref = version || tag || branch || shortCommit;
-    const header = [status + marker, title, ref && `<code>${escapeHtml(String(ref))}</code>`].filter(Boolean).join(" ");
+    const header = [STATUS_EMOJI[status] + marker, title, ref && `<code>${escapeHtml(String(ref))}</code>`].filter(Boolean).join(" ");
     const hashtags = classificationLines(
         [config.organization || context.organization, project],
-        [isSucceed ? "success" : "failed", releaseType, environment, ...tags.split(/[\s,]+/)],
+        [status, releaseType, environment, ...tags.split(/[\s,]+/)],
     );
 
     const commitLine = [];
@@ -163,7 +166,7 @@ export function buildPayload(context, config) {
         "parse_mode": "HTML",
         "text": message,
         "link_preview_options": { "is_disabled": true },
-        "disable_notification": isSilent(silentMode, isSucceed, environment) || undefined,
+        "disable_notification": isSilent(silentMode, status, environment) || undefined,
         "reply_markup": replyMarkup,
     };
 }

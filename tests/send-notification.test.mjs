@@ -26,7 +26,6 @@ const GITHUB_ENV = {
     GIT_COMMIT_AUTHOR: "Author",
     GIT_COMMIT_URL: "https://github.com/org/repo/commit/123",
     GITHUB_REPOSITORY: "org/repo",
-    FAILURE: "0",
     RELEASE_TYPE: "backend",
 };
 

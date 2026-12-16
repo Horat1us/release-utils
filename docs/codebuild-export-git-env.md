@@ -36,19 +36,19 @@ All 13 variables below are computed by the script, so they always appear in the 
 
 ## Pass-Through Variables
 
-The 27 environment variables below are forwarded only when present in the environment. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
+The 28 environment variables below are forwarded only when present in the environment. All other environment variables and secrets (such as `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID`, `GITHUB_AUTH_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `DOCKER_PASSWORD`, `NPM_TOKEN`, `COMPOSER_AUTH`, and `CODEBUILD_SOURCE_REPO_URL`) are excluded.
 
 | Group | Variables |
 | --- | --- |
 | CodeBuild metadata (9) | `CODEBUILD_BUILD_ID`, `CODEBUILD_BUILD_NUMBER`, `CODEBUILD_BUILD_SUCCEEDING`, `CODEBUILD_INITIATOR`, `CODEBUILD_LOG_PATH`, `CODEBUILD_RESOLVED_SOURCE_VERSION`, `CODEBUILD_SOURCE_VERSION`, `CODEBUILD_SRC_DIR`, `CODEBUILD_START_TIME` |
 | CodeBuild webhook metadata (7) | `CODEBUILD_WEBHOOK_ACTOR_ACCOUNT_ID`, `CODEBUILD_WEBHOOK_BASE_REF`, `CODEBUILD_WEBHOOK_EVENT`, `CODEBUILD_WEBHOOK_HEAD_REF`, `CODEBUILD_WEBHOOK_MERGE_COMMIT`, `CODEBUILD_WEBHOOK_PREV_COMMIT`, `CODEBUILD_WEBHOOK_TRIGGER` |
-| Region & release metadata (11) | `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_ORGANIZATION`, `RELEASE_PROJECT`, `RELEASE_URL`, `RELEASE_URL_STYLE`, `RELEASE_ACTOR`, `META_VERSION` |
+| Region & release metadata (12) | `AWS_DEFAULT_REGION`, `AWS_REGION`, `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_ORGANIZATION`, `RELEASE_PROJECT`, `RELEASE_URL`, `RELEASE_URL_STYLE`, `RELEASE_ACTOR`, `RELEASE_STATUS`, `META_VERSION` |
 
 ## Behavior & Notes
 
 - **Detached `HEAD` fallback:** When `HEAD` is not on a branch (the usual state in CodeBuild), `CODEBUILD_GIT_BRANCH` is the branch of `CODEBUILD_WEBHOOK_HEAD_REF` when it starts with `refs/heads/`; otherwise the first branch containing `HEAD`, local branches before `origin/*` ones (`origin/HEAD` is skipped); otherwise `""`.
 - **Pull request detection:** `CODEBUILD_PULL_REQUEST` defaults to `"false"`. If `CODEBUILD_GIT_BRANCH` matches `pr-*`, the `pr-` prefix is stripped (e.g., `pr-42` → `"42"`).
-- **Allowlisted JSON output:** Output is printed as a single-line JSON object to stdout (`JSON.stringify`) containing only keys from the 40-key allowlist (13 derived + 27 pass-through). Typically redirected to `env.json` and included in CodeBuild artifacts for [telegram-notify-deploy](telegram-notify.md).
+- **Allowlisted JSON output:** Output is printed as a single-line JSON object to stdout (`JSON.stringify`) containing only keys from the 41-key allowlist (13 derived + 28 pass-through). Typically redirected to `env.json` and included in CodeBuild artifacts for [telegram-notify-deploy](telegram-notify.md).
 - **Non-fatal lookups:** a failed `aws` or `git` call yields `""` and prints nothing (e.g., missing STS permissions, an untagged commit, or no git repository). The script exits `0`.
 
 ## Example

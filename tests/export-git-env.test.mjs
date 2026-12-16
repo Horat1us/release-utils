@@ -81,6 +81,13 @@ test("exports RELEASE_ORGANIZATION alongside RELEASE_PROJECT", (t) => {
     assert.equal(exported.RELEASE_PROJECT, env.RELEASE_PROJECT);
 });
 
+test("exports RELEASE_STATUS and nothing else from the deprecated FAILURE", (t) => {
+    const { repo, path: PATH } = setup(t);
+    const exported = JSON.parse(run("node", [SCRIPT], repo, { PATH, RELEASE_STATUS: "cancelled", FAILURE: "1" }).stdout);
+    assert.equal(exported.RELEASE_STATUS, "cancelled");
+    assert.equal(Object.hasOwn(exported, "FAILURE"), false);
+});
+
 test("on a detached HEAD the branch comes from the webhook ref, then from refs containing HEAD", async (t) => {
     const cases = [
         { name: "webhook branch ref", refs: ["refs/remotes/origin/main"], headRef: "refs/heads/feature/x", branch: "feature/x" },

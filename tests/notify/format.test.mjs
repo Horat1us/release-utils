@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { buildPayload, toHashtag } from "../../notify/format.mjs";
 
-const build = (context, config = {}) => buildPayload({ isSucceed: true, project: "repo", ...context }, { silentMode: "non-prod", tags: "", releaseType: "web", ...config });
+const build = (context, config = {}) => buildPayload({ status: "success", project: "repo", ...context }, { silentMode: "non-prod", tags: "", releaseType: "web", ...config });
 const lines = (context, config) => build(context, config).text.split("\n");
 const COMMIT = { commitUrl: "https://github.com/org/repo/commit/a1b2c3d4e5f6", author: "Author", commitMessage: "test commit" };
 
@@ -67,7 +67,7 @@ const messageCases = [
     {
         name: "failed test deployment",
         context: {
-            ...deployment, isSucceed: false, project: "personal-area", branch: "develop", version: "2026.12.8",
+            ...deployment, status: "failed", project: "personal-area", branch: "develop", version: "2026.12.8",
             commitMessage: "feat(auth): introduce biometric authentication",
             commitUrl: "https://github.com/example-org/personal-area/commit/f3a42bc",
             repoUrl: "https://github.com/example-org/personal-area",
@@ -224,19 +224,37 @@ test("buildPayload adds a Diff link only when the previous commit is known and d
     }
 });
 
+const statusCases = [
+    { status: "success", emoji: "✅" },
+    { status: "failed", emoji: "🛑" },
+    { status: "cancelled", emoji: "⏹️" },
+    { status: "superseded", emoji: "⏭️" },
+];
+for (const { status, emoji } of statusCases) {
+    test(`buildPayload shows a ${status} run with ${emoji} before the environment marker and #${status} first on the classification line`, () => {
+        const result = lines({ status, project: "site" }, { environment: "test", organization: "org" });
+        assert.equal(result[0], `${emoji}🧪 <b>site</b>`);
+        assert.equal(result.at(-1), `#${status} · #web · #test`);
+    });
+}
+
 test("buildPayload sends silently by mode, outcome and environment", () => {
-    // Columns: success on production, dev, test, staging, no environment; failure on dev. "S" = silent, "-" = loud.
-    const outcomes = [[true, "production"], [true, "dev"], [true, "test"], [true, "staging"], [true, undefined], [false, "dev"]];
+    // Columns: success on production, dev, test, staging, no environment; failure on dev; cancelled on test;
+    // superseded on production. "S" = silent, "-" = loud.
+    const outcomes = [
+        ["success", "production"], ["success", "dev"], ["success", "test"], ["success", "staging"], ["success", undefined],
+        ["failed", "dev"], ["cancelled", "test"], ["superseded", "production"],
+    ];
     const cases = [
-        ["non-prod", "-SSS--"],
-        ["never", "------"],
-        ["on-success", "SSSSS-"],
-        ["always", "SSSSSS"],
+        ["non-prod", "-SSS--S-"],
+        ["never", "--------"],
+        ["on-success", "SSSSS-SS"],
+        ["always", "SSSSSSSS"],
     ];
     for (const [silentMode, expected] of cases) {
-        for (const [i, [isSucceed, environment]] of outcomes.entries()) {
-            const payload = build({ isSucceed }, { silentMode, environment });
-            assert.equal(payload.disable_notification, expected[i] === "S" ? true : undefined, `${silentMode} ${isSucceed} ${environment}`);
+        for (const [i, [status, environment]] of outcomes.entries()) {
+            const payload = build({ status }, { silentMode, environment });
+            assert.equal(payload.disable_notification, expected[i] === "S" ? true : undefined, `${silentMode} ${status} ${environment}`);
         }
     }
 });

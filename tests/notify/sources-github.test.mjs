@@ -81,7 +81,7 @@ test("loadContext maps the GitHub Actions variables to the deploy context", () =
         GITHUB_REF_TYPE: "branch", GITHUB_REF_NAME: "main", GITHUB_SHA: SHA, GITHUB_EVENT_BEFORE: "1".repeat(40), FAILURE: "1",
         GIT_COMMIT_URL: URL_OF(SHA), GIT_COMMIT_AUTHOR: "Jane Doe", GIT_COMMIT_MESSAGE: "m",
     }), {
-        isSucceed: false, organization: "org", project: "repo", tag: undefined, branch: "main", commitUrl: URL_OF(SHA), author: "Jane Doe",
+        status: "failed", organization: "org", project: "repo", tag: undefined, branch: "main", commitUrl: URL_OF(SHA), author: "Jane Doe",
         commitMessage: "m", shortCommit: SHA, headCommit: SHA, prevCommit: "1".repeat(40), repoUrl: "https://github.example.com/org/repo",
         runUrl: "https://github.example.com/org/repo/actions/runs/99", runNumber: "128",
     });
@@ -89,7 +89,7 @@ test("loadContext maps the GitHub Actions variables to the deploy context", () =
     const tagged = loadContext({ ...BASE, GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v1.4.2", FAILURE: "0" });
     assert.equal(tagged.tag, "v1.4.2");
     assert.equal(tagged.branch, undefined);
-    assert.equal(tagged.isSucceed, true);
+    assert.equal(tagged.status, "success");
     assert.equal(tagged.runUrl, undefined);
     assert.equal(tagged.repoUrl, "https://github.com/org/repo");
 });

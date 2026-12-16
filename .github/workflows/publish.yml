@@ -44,8 +44,8 @@ jobs:
 
   notify:
     needs: publish
-    # Only after publish succeeded or failed, not when it was skipped or cancelled.
-    if: always() && (needs.publish.result == 'success' || needs.publish.result == 'failure')
+    # The notifier reports success, failure and cancellation, and sends nothing when publish was skipped.
+    if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,14 +59,14 @@ jobs:
           TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_THREAD_MAP: ${{ vars.TELEGRAM_THREAD_MAP }}
-          FAILURE: ${{ needs.publish.result != 'success' && 1 || 0 }}
+          RELEASE_STATUS: ${{ needs.publish.result }}
         run: |
           if [ -z "$TELEGRAM_BOT_API_KEY" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "::notice::TELEGRAM_BOT_API_KEY or TELEGRAM_CHAT_ID is not set, so no Telegram notification is sent"
             exit 0
           fi
           args=(--release-type=package --environment=production)
-          if [ "$FAILURE" = 0 ]; then
+          if [ "$RELEASE_STATUS" = success ]; then
             # Staged: the npm page returns 404 until a maintainer approves the release on npmjs.com.
             version="$(node -p 'require("./package.json").version')"
             args+=(--tags=staged "--url=https://www.npmjs.com/package/@horat1us/release-utils/v/$version")
