@@ -236,13 +236,20 @@ The reported commit is `--commit`, else `RELEASE_COMMIT`, else `GITHUB_SHA`, els
 
 A `GIT_COMMIT_*` value set in the environment always wins over git, so any of them can be overridden. When the reported commit is a full 40-character SHA and `GIT_COMMIT_MESSAGE` and `GIT_COMMIT_AUTHOR` are both set, git is not run. `git` runs without a shell, and the SHA is passed after `--end-of-options` (git 2.24 or later), so it is never read as an option. If `git` is missing, the directory is not a repository or the commit is not there, the script prints a warning to stderr (not git's own output), the missing values stay unset and the message is sent without them.
 
-### AWS CodeBuild Mode — Optional GitHub Lookup
+### AWS CodeBuild Mode — Optional GitHub Lookup (deprecated)
+
+The GitHub lookup and `GITHUB_AUTH_TOKEN` are deprecated and will be removed. While `GITHUB_AUTH_TOKEN` is set, the script prints a warning that names the variable (never its value) and the lookup still runs. The alternatives need no token:
+
+- A source with git history: `codebuild-export-git-env` writes `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` to `env.json`, and the script uses them.
+- The CodePipeline handler, which takes the commit from the pipeline's source action.
+
+`REPO_OWNER` and `REPO_NAME` are not deprecated: they give the organization, project and links.
 
 When all three variables below are set alongside `CODEBUILD_RESOLVED_SOURCE_VERSION` in `./env.json`, the script queries `GET /repos/:owner/:repo/git/commits/:sha` to populate commit URL, author, and message.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `GITHUB_AUTH_TOKEN` | No | — | Credentials sent via `Authorization: Basic <base64(token)>` (e.g. `user:token`). |
+| `GITHUB_AUTH_TOKEN` | No | — | Deprecated. Credentials sent via `Authorization: Basic <base64(token)>` (e.g. `user:token`). |
 | `REPO_OWNER` | No | — | GitHub repository owner. |
 | `REPO_NAME` | No | — | GitHub repository name. |
 
@@ -279,7 +286,7 @@ phases:
       - telegram-notify-deploy --release-type=backend --environment=production
 ```
 
-Configure `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID` (and optionally `GITHUB_AUTH_TOKEN`, `REPO_OWNER`, `REPO_NAME`) in the CodeBuild project environment.
+Configure `TELEGRAM_BOT_API_KEY`, `TELEGRAM_CHAT_ID` (and optionally `REPO_OWNER`, `REPO_NAME`) in the CodeBuild project environment.
 
 ### GitHub Actions
 

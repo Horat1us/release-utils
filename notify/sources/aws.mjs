@@ -60,6 +60,10 @@ export async function loadContext(variables, env, { githubApiBaseUrl, sleep, now
 
     const commitId = variables.CODEBUILD_RESOLVED_SOURCE_VERSION;
     const githubToken = env.GITHUB_AUTH_TOKEN;
+    if ((githubToken || "").trim()) {
+        console.warn("Warning: GITHUB_AUTH_TOKEN is deprecated: the GitHub commit lookup will be removed. "
+            + "Take the commit from git history in env.json (codebuild-export-git-env: CODEBUILD_GIT_MESSAGE and CODEBUILD_GIT_AUTHOR) or from the CodePipeline handler.");
+    }
     const repoOwner = env.REPO_OWNER;
     const repoName = env.REPO_NAME;
     if (commitId && githubToken && repoOwner && repoName) {
