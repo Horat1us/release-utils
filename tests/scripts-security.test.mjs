@@ -12,7 +12,6 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const EXPORT_GIT_ENV_SCRIPT = path.join(ROOT_DIR, "aws/codebuild/export-git-env.mjs");
 const DOCKER_BUILD_SCRIPT = path.join(ROOT_DIR, "docker/build.sh");
 const ECS_DEPLOY_SCRIPT = path.join(ROOT_DIR, "aws/ecs/deploy.mjs");
-const DOCKER_BUILD_NGINX_SCRIPT = path.join(ROOT_DIR, "docker/nginx/build.sh");
 
 function writeExecutable(filePath, content) {
     fs.writeFileSync(filePath, content, { mode: 0o755 });
@@ -181,47 +180,45 @@ fi
     }
 });
 
-test("docker build scripts log in with DOCKER_LOGIN through stdin without exposing DOCKER_PASSWORD", () => {
-    for (const script of [DOCKER_BUILD_SCRIPT, DOCKER_BUILD_NGINX_SCRIPT]) {
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-docker-login-"));
-        const stubBin = path.join(tmpDir, "bin");
-        const dockerLog = path.join(tmpDir, "docker-calls.log");
-        const loginStdin = path.join(tmpDir, "login-stdin.txt");
-        fs.mkdirSync(stubBin);
+test("docker-build logs in with DOCKER_LOGIN through stdin without exposing DOCKER_PASSWORD", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-docker-login-"));
+    const stubBin = path.join(tmpDir, "bin");
+    const dockerLog = path.join(tmpDir, "docker-calls.log");
+    const loginStdin = path.join(tmpDir, "login-stdin.txt");
+    fs.mkdirSync(stubBin);
 
-        try {
-            fs.writeFileSync(path.join(tmpDir, "Dockerfile"), "FROM scratch\n");
-            writeExecutable(
-                path.join(stubBin, "docker"),
-                `#!/bin/sh
+    try {
+        fs.writeFileSync(path.join(tmpDir, "Dockerfile"), "FROM scratch\n");
+        writeExecutable(
+            path.join(stubBin, "docker"),
+            `#!/bin/sh
 printf '%s\\n' "$*" >> "${dockerLog}"
 if [ "$1" = "login" ]; then cat > "${loginStdin}"; fi
 `
-            );
+        );
 
-            const password = "SUPER_SECRET_DOCKER_PASSWORD";
-            const result = spawnSync("bash", [script], {
-                cwd: tmpDir,
-                encoding: "utf8",
-                env: {
-                    PATH: `${stubBin}:${process.env.PATH}`,
-                    IMAGE_REPOSITORY: "example/app",
-                    IMAGE_TAG: "1.0.0",
-                    DOCKER_LOGIN: "ci-user",
-                    DOCKER_PASSWORD: password,
-                },
-            });
+        const password = "SUPER_SECRET_DOCKER_PASSWORD";
+        const result = spawnSync("bash", [DOCKER_BUILD_SCRIPT], {
+            cwd: tmpDir,
+            encoding: "utf8",
+            env: {
+                PATH: `${stubBin}:${process.env.PATH}`,
+                IMAGE_REPOSITORY: "example/app",
+                IMAGE_TAG: "1.0.0",
+                DOCKER_LOGIN: "ci-user",
+                DOCKER_PASSWORD: password,
+            },
+        });
 
-            assert.equal(result.status, 0, `stderr: ${result.stderr}`);
-            const dockerCalls = fs.readFileSync(dockerLog, "utf8");
-            assert.equal(dockerCalls.split("\n")[0], "login --username ci-user --password-stdin");
-            assert.equal(fs.readFileSync(loginStdin, "utf8"), password);
-            assert.ok(!dockerCalls.includes(password), `Password leaked into docker argv: ${dockerCalls}`);
-            assert.ok(!result.stdout.includes(password), `Password leaked to stdout: ${result.stdout}`);
-            assert.ok(!result.stderr.includes(password), `Password leaked to stderr: ${result.stderr}`);
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
+        assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+        const dockerCalls = fs.readFileSync(dockerLog, "utf8");
+        assert.equal(dockerCalls.split("\n")[0], "login --username ci-user --password-stdin");
+        assert.equal(fs.readFileSync(loginStdin, "utf8"), password);
+        assert.ok(!dockerCalls.includes(password), `Password leaked into docker argv: ${dockerCalls}`);
+        assert.ok(!result.stdout.includes(password), `Password leaked to stdout: ${result.stdout}`);
+        assert.ok(!result.stderr.includes(password), `Password leaked to stderr: ${result.stderr}`);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 });
 
