@@ -16,11 +16,9 @@ import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
  * @property {string} [headCommit]
  * @property {string} [prevCommit]
  * @property {string} [repoUrl]
- * @property {string} [buildNumber]
- * @property {string} [buildUrl]
- * @property {number} [durationMs]
- * @property {string} [runUrl]
- * @property {string} [runNumber]
+ * @property {{ provider?: string, label: string, url: string, number?: string, durationMs?: number }} [run]
+ *   The CI run, the first item of the CI line; without a `url` there is no item.
+ * @property {string} [failedStep] Where a failed run stopped; shown only when `status` is `failed`.
  */
 
 // One hashtag per name: other characters (`-`, `/`, `.`, spaces) become `_`; null when empty or all digits.
@@ -91,7 +89,7 @@ export function buildPayload(context, config) {
     const { chatId, silentMode, releaseType, environment, releaseUrl, tags = "", actor } = config;
     let {
         status, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
-        headCommit, prevCommit, repoUrl, buildNumber, buildUrl, durationMs, runUrl, runNumber,
+        headCommit, prevCommit, repoUrl, run, failedStep,
     } = context;
 
     project = config.project || project;
@@ -131,13 +129,11 @@ export function buildPayload(context, config) {
         : text;
 
     const ciLine = [];
-    if (buildNumber && buildUrl) {
-        ciLine.push(`AWS <a href="${escapeHtml(buildUrl)}">CodeBuild #${escapeHtml(String(buildNumber))}</a>`
-            + (durationMs !== undefined ? ` (${formatDuration(durationMs)})` : ""));
-    }
-    if (runUrl) {
-        const runSuffix = runNumber ? ` #${escapeHtml(runNumber)}` : "";
-        ciLine.push(`<a href="${escapeHtml(runUrl)}">GitHub Actions${runSuffix}</a>`);
+    if (run?.url) {
+        const number = run.number ? ` #${escapeHtml(String(run.number))}` : "";
+        ciLine.push((run.provider ? `${escapeHtml(run.provider)} ` : "")
+            + `<a href="${escapeHtml(run.url)}">${escapeHtml(run.label)}${number}</a>`
+            + (run.durationMs !== undefined ? ` (${formatDuration(run.durationMs)})` : ""));
     }
     if (repoUrl && headCommit && prevCommit && !/^0+$/.test(prevCommit) && prevCommit !== headCommit) {
         ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
@@ -148,6 +144,7 @@ export function buildPayload(context, config) {
 
     const message = [
         header,
+        status === "failed" && failedStep && `Failed at <b>${escapeHtml(String(failedStep))}</b>`,
         shortenedText && `<blockquote expandable>${escapeHtml(shortenedText)}</blockquote>`,
         commitLine.join(" · "),
         hashtags,

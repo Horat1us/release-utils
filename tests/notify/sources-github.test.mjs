@@ -83,13 +83,13 @@ test("loadContext maps the GitHub Actions variables to the deploy context", () =
     }), {
         status: "failed", organization: "org", project: "repo", tag: undefined, branch: "main", commitUrl: URL_OF(SHA), author: "Jane Doe",
         commitMessage: "m", shortCommit: SHA, headCommit: SHA, prevCommit: "1".repeat(40), repoUrl: "https://github.example.com/org/repo",
-        runUrl: "https://github.example.com/org/repo/actions/runs/99", runNumber: "128",
+        run: { label: "GitHub Actions", number: "128", url: "https://github.example.com/org/repo/actions/runs/99" },
     });
 
     const tagged = loadContext({ ...BASE, GITHUB_REF_TYPE: "tag", GITHUB_REF_NAME: "v1.4.2", FAILURE: "0" });
     assert.equal(tagged.tag, "v1.4.2");
     assert.equal(tagged.branch, undefined);
     assert.equal(tagged.status, "success");
-    assert.equal(tagged.runUrl, undefined);
+    assert.equal(tagged.run, undefined);
     assert.equal(tagged.repoUrl, "https://github.com/org/repo");
 });

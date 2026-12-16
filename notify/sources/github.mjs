@@ -63,7 +63,6 @@ export function loadContext(env) {
         headCommit: env.GITHUB_SHA,
         prevCommit: env.GITHUB_EVENT_BEFORE,
         repoUrl,
-        runUrl,
-        runNumber: env.GITHUB_RUN_NUMBER,
+        run: runUrl ? { label: "GitHub Actions", number: env.GITHUB_RUN_NUMBER, url: runUrl } : undefined,
     };
 }
