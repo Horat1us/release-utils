@@ -119,22 +119,26 @@ const readTelegramVariable = (env, name, required = true) => {
     return value || undefined;
 };
 
-const validateReleaseType = (releaseType) => {
-    return releaseType in RELEASE_TYPES;
+export const checkReleaseType = (releaseType) => {
+    if (!(releaseType in RELEASE_TYPES)) {
+        throw new Error(`Error: Invalid release type "${releaseType}". Valid types: ${Object.keys(RELEASE_TYPES).join(', ')}`);
+    }
 };
 
-const validateEnvironment = (environment) => {
-    return environment in ENVIRONMENTS;
+export const checkEnvironment = (environment) => {
+    if (!(environment in ENVIRONMENTS)) {
+        throw new Error(`Error: Invalid environment "${environment}". Valid environments: ${Object.keys(ENVIRONMENTS).join(', ')}`);
+    }
 };
 
-const parseThreadId = (value, source) => {
+export const parseThreadId = (value, source) => {
     if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
         throw new Error(`Error: Invalid ${source}: expected a positive integer thread ID`);
     }
     return Number(value);
 };
 
-const parseThreadMap = (value) => {
+export const parseThreadMap = (value) => {
     const topics = new Map();
     const seen = new Set();
     for (const entry of value.split(/\s*,\s*|\s+/)) {
@@ -158,17 +162,21 @@ const parseThreadMap = (value) => {
     return topics;
 };
 
+export const parseSilentMode = (value) => {
+    const silentMode = SILENT_ALIASES[value] || value;
+    if (!SILENT_MODES.includes(silentMode)) {
+        throw new Error(`Error: Invalid silent mode "${value}". Valid modes: ${SILENT_MODES.join(', ')}, true, false, 1, 0`);
+    }
+    return silentMode;
+};
+
 // Under --dry-run nothing is sent: no bot key is needed, and a missing chat ID is left out of the payload.
 export const resolveTelegramConfig = (args, env) => {
     const apiKey = readTelegramVariable(env, "TELEGRAM_BOT_API_KEY", !args.dryRun);
     const chatId = readTelegramVariable(env, "TELEGRAM_CHAT_ID", !args.dryRun);
 
     // CLI, then the process environment (never env.json), then `non-prod`. An empty value counts as unset.
-    const silentValue = args.silent || (env.TELEGRAM_SILENT || "").trim() || "non-prod";
-    const silentMode = SILENT_ALIASES[silentValue] || silentValue;
-    if (!SILENT_MODES.includes(silentMode)) {
-        throw new Error(`Error: Invalid silent mode "${silentValue}". Valid modes: ${SILENT_MODES.join(', ')}, true, false, 1, 0`);
-    }
+    const silentMode = parseSilentMode(args.silent || (env.TELEGRAM_SILENT || "").trim() || "non-prod");
 
     const config = { apiKey, chatId, silentMode, dryRun: args.dryRun };
     const threadId = (env.TELEGRAM_THREAD_ID || "").trim();
@@ -189,16 +197,16 @@ const resolveReleaseType = (args, env, fromEnvJson) => {
     const type = fromEnvJson || args.releaseType || env.RELEASE_TYPE;
     if (!type) {
         console.warn(`Warning: --release-type argument is available. Usage: --release-type=${validTypesList}`);
-    } else if (!validateReleaseType(type)) {
-        throw new Error(`Error: Invalid release type "${type}". Valid types: ${Object.keys(RELEASE_TYPES).join(', ')}`);
+    } else {
+        checkReleaseType(type);
     }
     return type;
 };
 
 const resolveEnvironment = (args, env, fromEnvJson) => {
     const resolvedEnv = fromEnvJson || args.environment || env.RELEASE_ENVIRONMENT;
-    if (resolvedEnv && !validateEnvironment(resolvedEnv)) {
-        throw new Error(`Error: Invalid environment "${resolvedEnv}". Valid environments: ${Object.keys(ENVIRONMENTS).join(', ')}`);
+    if (resolvedEnv) {
+        checkEnvironment(resolvedEnv);
     }
     return resolvedEnv;
 };
@@ -207,6 +215,11 @@ const resolveEnvironment = (args, env, fromEnvJson) => {
 const resolveReleaseUrl = (args, env, fromEnvJson = {}) => {
     const url = fromEnvJson.RELEASE_URL || args.url || env.RELEASE_URL;
     const style = fromEnvJson.RELEASE_URL_STYLE || args.urlStyle || env.RELEASE_URL_STYLE || 'link';
+    return checkReleaseUrl(url, style);
+};
+
+// The URL must be http(s) and the style `link` or `button`; the style is checked even without a URL.
+export const checkReleaseUrl = (url, style) => {
     if (!URL_STYLES.includes(style)) {
         throw new Error(`Error: Invalid release URL style "${style}". Valid styles: ${URL_STYLES.join(', ')}`);
     }

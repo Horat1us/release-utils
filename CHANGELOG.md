@@ -7,13 +7,13 @@
 - Update parsers to read the status from the classification line (e.g. `#failed · #web · #test`) and the commit subject from the expandable quote that also contains the body. The inline release link label changes from `Open` to `Open ↗`.
 - Replace saved searches for `#example_org_personal_area` with the independent tags `#example_org` and `#personal_area`.
 - CodeBuild displays `REPO_NAME` when available. Set `--project` or `RELEASE_PROJECT` to retain a build-specific name.
-- If you import `notify/config.mjs` directly, `RELEASE_TYPES` entries no longer have an `emoji` property. Only `android` and `ios` have a `platform` label. `ENVIRONMENTS.production` no longer has an `emoji` property. The other environments retain theirs.
+- Only the documented entry points can be imported: `@horat1us/release-utils/notify` and `@horat1us/release-utils/package.json`. `package.json` drops `main`, so `import "@horat1us/release-utils"` fails instead of running the release command, and every other file path (such as `notify/config.mjs`) is rejected with `ERR_PACKAGE_PATH_NOT_EXPORTED`. The bins are unchanged (#109).
 - `telegram-notify-deploy` reads Telegram credentials only from `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID`. The deprecated fallbacks `BOT_API_KEY` and `CHAT_ID`, and their deprecation warnings, are removed. Rename `BOT_API_KEY` to `TELEGRAM_BOT_API_KEY` and `CHAT_ID` to `TELEGRAM_CHAT_ID`; without them the notifier exits with a configuration error naming the missing variable (#55). A leftover `BOT_API_KEY` is still redacted from output.
-- If you import `notify/format.mjs` or the sources directly, `DeployContext.isSucceed` is now `status`, one of `success`, `failed`, `cancelled` or `superseded`.
 
 Preview the [message format](docs/telegram-notify.md#message-format) in CI with `telegram-notify-deploy --dry-run --release-type=package --environment=production` before updating consumers.
 
 ### Added
+- `sendDeployNotice(deployment, options)` from `@horat1us/release-utils/notify` sends one deploy notice from explicit values, without `process.env`, files or a commit lookup. It renders, routes, silences and redacts like `telegram-notify-deploy`, and rejects with `error.transient === true` on a Telegram outage. See [the API](docs/telegram-notify.md#api) (#109).
 - `telegram-notify-deploy` accepts `--organization` or `RELEASE_ORGANIZATION` to override the organization hashtag without changing repository links or commit lookups. `codebuild-export-git-env` forwards `RELEASE_ORGANIZATION` to `env.json`.
 - `telegram-notify-deploy` reports cancelled and superseded runs with `--status=<status>` / `RELEASE_STATUS`: `success` (or `succeeded`), `failed` (or `failure`), `cancelled` (or `canceled`) and `superseded`, case-insensitive, so a workflow can pass `${{ job.status }}` as it is. The header shows ⏹️ or ⏭️ and the classification line starts with `#cancelled` or `#superseded`. These runs are silent whenever a successful run would be; failures stay loud. `skipped` sends nothing and exits `0`, even without Telegram credentials; any other value exits `255`. Read from `env.json` first, then the flag, then the variable; `codebuild-export-git-env` passes `RELEASE_STATUS` through to `env.json`. Without a status, `FAILURE` (GitHub) and `CODEBUILD_BUILD_SUCCEEDING` (CodeBuild) decide as before (#105).
 
@@ -30,11 +30,9 @@ Preview the [message format](docs/telegram-notify.md#message-format) in CI with 
 | 5.x | 6.0.0 |
 | --- | --- |
 | `./utils/send-notification.mjs` (script path) | `telegram-notify-deploy` bin, or `./notify/index.mjs` |
-| `sendNotification` | `notify/index.mjs` |
-| `collectSecrets` | `notify/config.mjs` |
-| `toHashtag` | `notify/format.mjs` |
-| `redactSecrets`, `createSafeHttpError`, `formatErrorForLog` | `utils/redact.mjs`; pass `secrets` explicitly (default `[]`), e.g. `redactSecrets(text, collectSecrets())` |
-| `withRetry` | `utils/http.mjs`; pass `secrets` in the options |
+| `sendNotification` | `sendDeployNotice` from `@horat1us/release-utils/notify`, or the `telegram-notify-deploy` bin |
+| `collectSecrets`, `toHashtag` | Internal helpers; not importable through the package name |
+| `redactSecrets`, `createSafeHttpError`, `formatErrorForLog`, `withRetry` | Internal helpers; not importable through the package name. `sendDeployNotice` redacts the bot key itself |
 | `./aws/codebuild/export-git-env.sh` (script path) | `codebuild-export-git-env` bin, or `./aws/codebuild/export-git-env.mjs` |
 
 ## [5.2.0] - 2026-12-15

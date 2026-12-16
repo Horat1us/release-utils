@@ -5,8 +5,7 @@ import { fileURLToPath } from "url";
 import { redactSecrets, formatErrorForLog } from "../utils/redact.mjs";
 import { sleep as defaultSleep } from "../utils/http.mjs";
 import { collectSecrets, parseArguments, resolveTelegramConfig, resolveReleaseConfig } from "./config.mjs";
-import { buildPayload } from "./format.mjs";
-import { sendMessage } from "./telegram.mjs";
+import { deliver } from "./deliver.mjs";
 import { readVariables, loadContext as loadAwsContext } from "./sources/aws.mjs";
 import { readGitCommit, withGitHubCommit, loadContext as loadGitHubContext } from "./sources/github.mjs";
 
@@ -49,8 +48,11 @@ export const sendNotification = async ({
         ? loadGitHubContext(env)
         : await loadAwsContext(variables, env, { githubApiBaseUrl, sleep, now, secrets });
 
-    const payload = buildPayload({ ...context, status: release.status ?? context.status }, { ...telegram, ...release });
-    return await sendMessage(payload, { apiKey: telegram.apiKey, dryRun: telegram.dryRun, telegramApiBaseUrl, sleep, secrets });
+    return await deliver(
+        { ...context, status: release.status ?? context.status },
+        { ...telegram, ...release },
+        { apiKey: telegram.apiKey, telegramApiBaseUrl, sleep, secrets },
+    );
 }
 
 const isDirectExecution = (metaUrl) => {
