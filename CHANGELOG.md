@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.2.0] - Unreleased
+
+### Added
+- [`sendAlarmNotice`](docs/telegram-notify.md#alarm-notices) sends Telegram alarm state changes and distinguishes recovery from an initial OK ([#137](https://github.com/horat1us-oss/release-utils/issues/137)).
+
 ## [7.1.0] - 2026-12-17
 
 ### Added

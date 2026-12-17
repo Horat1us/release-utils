@@ -47,26 +47,23 @@ const STATES = ["alarm", "ok", "insufficient_data"];
 export const sendAlarmNoticeWith = async (alarm, options, internals = {}) => {
     const { name, state, previousState, alarmUrl, environment, tags = [] } = alarm || {};
     if (!text(name)) {
-        throw new Error("Missing alarm name");
+        throw new Error("Error: Missing alarm name");
     }
-    for (const field of ["project", "organization", "region", "environment"]) {
-        if (alarm[field] !== undefined && typeof alarm[field] !== "string") {
-            throw new Error("Invalid alarm " + field + ": expected a string");
+    for (const [field, value] of [["state", state], ["previousState", previousState]]) {
+        if (field === "previousState" && value === undefined) {
+            continue;
+        }
+        if (!STATES.includes(value)) {
+            throw new Error(`Error: Invalid alarm ${field} "${value}". Valid states: ${STATES.join(", ")}`);
         }
     }
-    if (!Array.isArray(tags) || tags.some(tag => typeof tag !== "string")) {
-        throw new Error("Invalid alarm tags: expected an array of names");
-    }
-    if (!STATES.includes(state) || (previousState !== undefined && !STATES.includes(previousState))) {
-        throw new Error("Invalid alarm state or previousState");
-    }
     if (alarmUrl !== undefined && !text(alarmUrl?.url)) {
-        throw new Error("Missing alarm URL");
+        throw new Error("Error: Missing alarm URL");
     }
     return sendWith(alarm, { environment, tags, releaseUrl: alarmUrl }, options, internals, buildAlarmPayload);
 };
 
-function sendWith(context, { environment, tags, releaseUrl, releaseType, actor }, options, internals, render) {
+const sendWith = (context, { environment, tags, releaseUrl, releaseType, actor }, options, internals, render) => {
     const { telegram = {}, dryRun = false } = options || {};
     if (environment) {
         checkEnvironment(environment);
@@ -106,4 +103,4 @@ function sendWith(context, { environment, tags, releaseUrl, releaseType, actor }
             .sort((a, b) => b.length - a.length)
         : [];
     return deliver(context, config, { apiKey, secrets, ...internals }, render);
-}
+};
