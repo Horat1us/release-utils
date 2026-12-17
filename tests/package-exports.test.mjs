@@ -27,10 +27,10 @@ test("the package root cannot be imported", () => {
     assert.match(result.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);
 });
 
-test("the notify entry point exports sendDeployNotice", () => {
+test("the notify entry point exports both notification functions", () => {
     const result = importFromApp(`${PACKAGE}/notify`);
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.trim(), "sendDeployNotice");
+    assert.equal(result.stdout.trim(), "sendAlarmNotice,sendDeployNotice");
 });
 
 test("the aws-codepipeline entry point exports handler without the AWS SDK installed", () => {
