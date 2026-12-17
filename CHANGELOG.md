@@ -6,6 +6,7 @@
 - [`sendAlarmNotice`](docs/telegram-notify.md#alarm-notices) sends Telegram alarm state changes and distinguishes recovery from an initial OK ([#137](https://github.com/horat1us-oss/release-utils/issues/137)).
 - [`notify/aws-cloudwatch`](docs/aws-cloudwatch-notify.md) handles CloudWatch alarm state changes in Lambda and sends Telegram notices ([#138](https://github.com/horat1us-oss/release-utils/issues/138)).
 - [`tag.<name>` topic keys](docs/telegram-notify.md#forum-topics) route Telegram notices by custom tag. CodePipeline reads `NotificationTags` from the pipeline ([#139](https://github.com/horat1us-oss/release-utils/issues/139)).
+- `sendAlarmNotice` accepts `replyTo`. The [CloudWatch handler](docs/aws-cloudwatch-notify.md#recovery-replies) can remember the alarm message and reply on recovery ([#148](https://github.com/horat1us-oss/release-utils/issues/148)).
 
 ### Fixed
 - `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.

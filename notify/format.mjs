@@ -151,7 +151,7 @@ export function buildPayload(context, config) {
 
 const ALARM_EMOJI = { alarm: "🔴", ok: "🟢", insufficient_data: "⚪" };
 
-export function buildAlarmPayload({ name, state, previousState, organization, project, region }, config) {
+export function buildAlarmPayload({ name, state, previousState, organization, project, region, replyTo }, config) {
     const { environment, releaseUrl, tags } = config;
     const label = state === "ok" && previousState === "alarm" ? "resolved" : state;
     const title = project ? '<b>' + escapeHtml(project) + '</b> · ' : "";
@@ -159,7 +159,13 @@ export function buildAlarmPayload({ name, state, previousState, organization, pr
     const hashtags = classificationLines([organization, project], [label, environment, region, ...tags.split(/[\s,]+/)]);
     const link = releaseUrl?.style === "link" && '<a href="' + escapeHtml(releaseUrl.url) + '">Open ↗</a>';
     const message = [header, hashtags, link].filter(Boolean).join("\n\n");
-    return telegramPayload(message, state === "alarm" ? "failed" : "success", config);
+    const payload = telegramPayload(message, state === "alarm" ? "failed" : "success", config);
+    const target = replyTo?.find(({ chatId, threadId }) =>
+        String(chatId) === payload.chat_id && String(threadId ?? "") === String(payload.message_thread_id ?? ""));
+    if (target) {
+        payload.reply_parameters = { message_id: target.messageId, allow_sending_without_reply: true };
+    }
+    return payload;
 }
 
 function resolveThread({ threadId, threadMap, tags = "", releaseType, environment }) {

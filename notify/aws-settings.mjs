@@ -53,7 +53,7 @@ export const createTelegramOptions = (ssm = lazyClient(() => import("@aws-sdk/cl
 // The Telegram transport redacts the bot key before returning a transient error.
 export const sendNotice = async (send, notice, options) => {
     try {
-        await send(notice, options);
+        return await send(notice, options);
     } catch (error) {
         if (error?.transient !== true) {
             throw error;
