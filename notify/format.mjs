@@ -1,4 +1,7 @@
+import { toHashtag } from "./hashtag.mjs";
 import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
+
+export { toHashtag };
 
 /**
  * What a CI source reports about a deploy. Raw values only; HTML is rendered by `buildPayload`.
@@ -20,13 +23,6 @@ import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
  *   The CI run, the first item of the CI line; without a `url` there is no item.
  * @property {string} [failedStep] Where a failed run stopped; shown only when `status` is `failed`.
  */
-
-// One hashtag per name: other characters (`-`, `/`, `.`, spaces) become `_`; null when empty or all digits.
-export const toHashtag = (value) => {
-    const tag = String(value || "").normalize("NFC").replace(/^#+/, "").toLowerCase()
-        .replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
-    return tag && !/^\d+$/.test(tag) ? `#${tag}` : null;
-};
 
 // The header emoji of each status; the hashtag is the status name.
 const STATUS_EMOJI = { success: "✅", failed: "🛑", cancelled: "⏹️", superseded: "⏭️" };
@@ -166,14 +162,27 @@ export function buildAlarmPayload({ name, state, previousState, organization, pr
     return telegramPayload(message, state === "alarm" ? "failed" : "success", config);
 }
 
-function telegramPayload(message, status, { chatId, silentMode, releaseType, environment, releaseUrl, threadId, threadMap }) {
+function resolveThread({ threadId, threadMap, tags = "", releaseType, environment }) {
+    if (threadId !== undefined || !threadMap) {
+        return threadId;
+    }
+    const custom = new Set(tags.split(/[\s,]+/).map(toHashtag));
+    for (const [key, id] of threadMap) {
+        if (key.startsWith("tag.") && custom.has("#" + key.slice(4))) {
+            return id;
+        }
+    }
+    return threadMap.get('type.' + releaseType) ?? threadMap.get(environment) ?? threadMap.get('default');
+}
+
+function telegramPayload(message, status, config) {
+    const { chatId, silentMode, environment, releaseUrl } = config;
     const replyMarkup = releaseUrl?.style === 'button'
         ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
         : undefined;
-    threadId ??= threadMap?.get(`type.${releaseType}`) ?? threadMap?.get(environment) ?? threadMap?.get('default');
     return {
         "chat_id": chatId,
-        "message_thread_id": threadId,
+        "message_thread_id": resolveThread(config),
         "parse_mode": "HTML",
         "text": message,
         "link_preview_options": { "is_disabled": true },

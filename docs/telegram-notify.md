@@ -171,9 +171,23 @@ With this map a production package goes to topic 44, an Android test build goes 
 
 1. `--thread-id=<id>`
 2. `TELEGRAM_THREAD_ID`
-3. `type.<release-type>` in the map
-4. The environment name in the map
-5. The optional `default` key in the map
+3. A matching `tag.<name>` in the map
+4. `type.<release-type>` for deployments
+5. The environment name in the map
+6. The optional `default` key in the map
+
+For example, `TELEGRAM_THREAD_MAP=tag.database:11,tag.availability:22,production:33`
+routes a deployment or alarm tagged with both names to topic 11 in either input order.
+The first matching tag in map order wins, including property insertion order in the API
+object `threadMap: { "tag.database": 11, "tag.availability": 22, production: 33 }`.
+Leave `TELEGRAM_THREAD_ID` unset and omit `threadId` to enable tag routing.
+
+Only explicit custom tags participate. Generated hashtags alone never select a topic.
+Each dot-separated key segment accepts ASCII letters, digits, underscores and hyphens.
+Use a suffix that produces a valid hashtag. Matching uses the whole normalized hashtag,
+so `tag.schema_migration` matches `Schema-Migration` and `#schema_migration`.
+Equivalent keys are duplicates. Unicode hashtags still render. Older versions warn
+about unknown `tag.*` keys and ignore them.
 
 Without a match, the payload omits `message_thread_id` and Telegram posts to General or the regular chat. To leave unmatched notifications in General, omit `default` instead of setting `default:1`. A rejected topic (for example a deleted one) fails the same way as a rejected chat. The notifier never resends to another destination.
 
@@ -227,7 +241,7 @@ Without a URL, neither is added. A URL that is not `http://` or `https://`, or a
 | `RELEASE_ACTOR` | No | — | Fallback actor (who started the release) if not set in `env.json` or `--actor=`. |
 | `RELEASE_STATUS` | No | — | Fallback [status](#release-status) if not set in `env.json` or `--status=`. |
 | `TELEGRAM_THREAD_ID` | No | — | Direct forum topic ID unless overridden by `--thread-id`. |
-| `TELEGRAM_THREAD_MAP` | No | — | [Forum topic](#forum-topics) map by release type, environment and optional default. |
+| `TELEGRAM_THREAD_MAP` | No | — | [Forum topic](#forum-topics) map by custom tag, release type, environment and optional default. |
 | `TELEGRAM_SILENT` | No | `non-prod` | Silent mode if `--silent` is not given. Read from the process environment only, never from `env.json`. |
 
 **Precedence for `RELEASE_TYPE`, `RELEASE_ENVIRONMENT`, `RELEASE_TAGS`, `RELEASE_ORGANIZATION`, `RELEASE_PROJECT`, `RELEASE_URL`, `RELEASE_URL_STYLE`, `RELEASE_ACTOR` and `RELEASE_STATUS`:**

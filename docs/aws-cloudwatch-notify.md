@@ -61,3 +61,8 @@ on each invocation. Missing tags are optional. An explicit `RELEASE_ORGANIZATION
 
 Malformed supported events, configuration errors, AWS errors and permanent delivery errors fail the invocation.
 Exhausted transient delivery errors produce a warning and return. The handler does not forward state reasons.
+
+## Routing by resource tag
+
+Use the [same tag routing settings as CodePipeline](aws-codepipeline-notify.md#routing-by-resource-tag).
+Leave `TELEGRAM_THREAD_ID` and its parameter alternative unset because an explicit topic wins.
