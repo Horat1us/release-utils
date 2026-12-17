@@ -222,6 +222,112 @@ if [ "$1" = "login" ]; then cat > "${loginStdin}"; fi
     }
 });
 
+function runDockerBuild({ files = {}, env = {}, args = [], imageExists = false }) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-docker-meta-"));
+    const stubBin = path.join(tmpDir, "bin");
+    const workDir = path.join(tmpDir, "app");
+    const dockerLog = path.join(tmpDir, "docker-calls.log");
+    fs.mkdirSync(stubBin);
+    fs.mkdirSync(workDir);
+
+    try {
+        fs.writeFileSync(path.join(workDir, "Dockerfile"), "FROM scratch\n");
+        for (const [name, content] of Object.entries(files)) {
+            fs.writeFileSync(path.join(workDir, name), JSON.stringify(content));
+        }
+        writeExecutable(
+            path.join(stubBin, "docker"),
+            `#!/bin/sh
+printf '%s\\n' "$*" >> "${dockerLog}"
+if [ "$1" = "manifest" ]; then exit ${imageExists ? 0 : 1}; fi
+`
+        );
+        writeExecutable(
+            path.join(stubBin, "aws"),
+            `#!/bin/sh
+if [ "$1" = "sts" ]; then echo 123456789012; else echo ecr-token; fi
+`
+        );
+
+        const result = spawnSync("bash", [DOCKER_BUILD_SCRIPT, ...args], {
+            cwd: workDir,
+            encoding: "utf8",
+            env: { PATH: `${stubBin}:${process.env.PATH}`, ...env },
+        });
+        const definitionsFile = path.join(workDir, "imagedefinitions.json");
+        return {
+            status: result.status,
+            stderr: result.stderr,
+            dockerCalls: fs.existsSync(dockerLog) ? fs.readFileSync(dockerLog, "utf8").trim().split("\n") : [],
+            imageUri: fs.existsSync(definitionsFile) ? JSON.parse(fs.readFileSync(definitionsFile, "utf8"))[0].imageUri : undefined,
+        };
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+}
+
+test("docker-build takes the name and version from meta.json when there is no package.json", () => {
+    const run = runDockerBuild({ files: { "meta.json": { name: "example-api", version: "2.0.0" } } });
+
+    assert.equal(run.status, 0, `stderr: ${run.stderr}`);
+    assert.equal(run.imageUri, "docker.io/exampleapi:2.0.0");
+    assert.deepEqual(run.dockerCalls.map((call) => call.split(" ")[0]), ["build", "push"]);
+});
+
+test("docker-build prefers package.json, and IMAGE_TAG_SOURCE picks the tag file in CodeBuild", () => {
+    const files = {
+        "package.json": { name: "example-web", version: "1.0.0" },
+        "meta.json": { name: "example-other", version: "3.0.0" },
+    };
+    const codeBuild = { CODEBUILD_BUILD_ID: "example:1", CODEBUILD_BUILD_NUMBER: "42" };
+    const registry = "123456789012.dkr.ecr.eu-central-1.amazonaws.com";
+
+    assert.equal(runDockerBuild({ files }).imageUri, "docker.io/exampleweb:1.0.0");
+    assert.equal(runDockerBuild({ files, env: codeBuild }).imageUri, `${registry}/exampleweb:42`);
+    assert.equal(
+        runDockerBuild({ files, env: { ...codeBuild, IMAGE_TAG_SOURCE: "meta.json" } }).imageUri,
+        `${registry}/exampleweb:3.0.0`
+    );
+    assert.equal(runDockerBuild({ files, env: { IMAGE_TAG_SOURCE: "version.txt" } }).status, 1);
+});
+
+test("docker-build pushes :latest after the versioned tag with DOCKER_PUSH_LATEST=1", () => {
+    const run = runDockerBuild({ env: { IMAGE_REPOSITORY: "example/app", IMAGE_TAG: "1.0.0", DOCKER_PUSH_LATEST: "1" } });
+
+    assert.equal(run.status, 0, `stderr: ${run.stderr}`);
+    assert.deepEqual(run.dockerCalls.slice(1), [
+        "push docker.io/example/app:1.0.0",
+        "tag docker.io/example/app:1.0.0 docker.io/example/app:latest",
+        "push docker.io/example/app:latest",
+    ]);
+    assert.equal(run.imageUri, "docker.io/example/app:1.0.0");
+});
+
+test("docker-build skips build and push of an existing image with DOCKER_SKIP_IF_EXISTS=1", () => {
+    const env = { IMAGE_REPOSITORY: "example/app", IMAGE_TAG: "1.0.0", DOCKER_SKIP_IF_EXISTS: "1" };
+
+    const existing = runDockerBuild({ env, imageExists: true });
+    assert.equal(existing.status, 0, `stderr: ${existing.stderr}`);
+    assert.deepEqual(existing.dockerCalls, ["manifest inspect docker.io/example/app:1.0.0"]);
+    assert.equal(existing.imageUri, "docker.io/example/app:1.0.0");
+
+    const missing = runDockerBuild({ env });
+    assert.equal(missing.status, 0, `stderr: ${missing.stderr}`);
+    assert.deepEqual(missing.dockerCalls.map((call) => call.split(" ")[0]), ["manifest", "build", "push"]);
+    assert.equal(missing.imageUri, "docker.io/example/app:1.0.0");
+});
+
+test("docker-build --check-only reports the image by exit code and builds nothing", () => {
+    const env = { IMAGE_REPOSITORY: "example/app", IMAGE_TAG: "1.0.0" };
+
+    for (const imageExists of [true, false]) {
+        const run = runDockerBuild({ env, args: ["--check-only"], imageExists });
+        assert.equal(run.status, imageExists ? 0 : 1, `stderr: ${run.stderr}`);
+        assert.deepEqual(run.dockerCalls, ["manifest inspect docker.io/example/app:1.0.0"]);
+        assert.equal(run.imageUri, undefined);
+    }
+});
+
 test("aws/ecs/deploy.mjs updates ECS service without tracing task definition secrets to stdout or stderr", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-deploy-"));
     const stubBin = path.join(tmpDir, "bin");
