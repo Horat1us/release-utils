@@ -1,7 +1,5 @@
 import { parseThreadId, parseThreadMap } from "./config.mjs";
 
-const SETTINGS = ["TELEGRAM_BOT_API_KEY", "TELEGRAM_CHAT_ID", "TELEGRAM_THREAD_ID", "TELEGRAM_THREAD_MAP", "TELEGRAM_SILENT"];
-
 export const trim = (value) => (typeof value === "string" ? value.trim() : "");
 
 // An AWS call as `(operation, input) => output`; the SDK is imported on the first call only.
@@ -35,8 +33,18 @@ export const createTelegramOptions = (ssm = lazyClient(() => import("@aws-sdk/cl
         return parameterName ? (await parameter(parameterName)) || undefined : value || undefined;
     };
 
-    return async (vars) => {
-        const [botApiKey, chatId, threadId, threadMap, silent] = await Promise.all(SETTINGS.map((name) => setting(vars, name)));
+    return async (vars, waiting = false) => {
+        const [waitingChat, waitingThread] = waiting ? await Promise.all([
+            setting(vars, "TELEGRAM_WAITING_CHAT_ID"),
+            setting(vars, "TELEGRAM_WAITING_THREAD_ID"),
+        ]) : [];
+        const [botApiKey, chatId, threadId, threadMap, silent] = await Promise.all([
+            setting(vars, "TELEGRAM_BOT_API_KEY"),
+            waitingChat || setting(vars, "TELEGRAM_CHAT_ID"),
+            waitingThread || (waitingChat ? undefined : setting(vars, "TELEGRAM_THREAD_ID")),
+            waitingChat ? undefined : setting(vars, "TELEGRAM_THREAD_MAP"),
+            setting(vars, "TELEGRAM_SILENT"),
+        ]);
         for (const [name, value] of [["TELEGRAM_BOT_API_KEY", botApiKey], ["TELEGRAM_CHAT_ID", chatId]]) {
             if (!value) {
                 throw new Error(`Missing required setting ${name} or ${name}_PARAMETER`);
@@ -44,7 +52,7 @@ export const createTelegramOptions = (ssm = lazyClient(() => import("@aws-sdk/cl
         }
         return {
             botApiKey, chatId, silent,
-            threadId: threadId && parseThreadId(threadId, "TELEGRAM_THREAD_ID"),
+            threadId: threadId && parseThreadId(threadId, waitingThread ? "TELEGRAM_WAITING_THREAD_ID" : "TELEGRAM_THREAD_ID"),
             threadMap: threadMap && Object.fromEntries(parseThreadMap(threadMap)),
         };
     };

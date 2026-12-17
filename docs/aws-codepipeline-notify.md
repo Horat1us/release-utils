@@ -1,6 +1,6 @@
 # AWS CodePipeline Notifications (`notify/aws-codepipeline`)
 
-`handler(event)` is an AWS Lambda handler that sends a deploy notice to Telegram when a CodePipeline execution finishes. An EventBridge rule on pipeline execution state changes sees every outcome, including a failure in an earlier stage, which a notice sent as the last stage never does. It needs no GitHub token: the commit data comes from the CodePipeline API. The notice is rendered and delivered by [`sendDeployNotice`](telegram-notify.md#api).
+`handler(event)` is an AWS Lambda handler that sends a deploy notice to Telegram when a CodePipeline execution finishes or reaches a manual approval. An EventBridge rule on pipeline execution state changes sees every outcome, including a failure in an earlier stage, which a notice sent as the last stage never does. It needs no GitHub token: the commit data comes from the CodePipeline API. The notice is rendered and delivered by [`sendDeployNotice`](telegram-notify.md#api).
 
 **Requirements:** the Node.js 22 or later Lambda runtime, which provides `@aws-sdk/client-codepipeline` and `@aws-sdk/client-ssm`. Both are optional peer dependencies, loaded when the handler first runs.
 
@@ -35,6 +35,36 @@ Leave out `detail.pipeline` to cover every pipeline in the account. The handler 
 | `CANCELED`, `STOPPED` | cancelled |
 | `SUPERSEDED` | superseded |
 
+## Manual approvals
+
+For a [waiting notice](telegram-notify.md#waiting-for-approval), point a second EventBridge rule
+at the same function and use the same pipeline filter as the outcome rule.
+
+```json
+{
+  "source": ["aws.codepipeline"],
+  "detail-type": ["CodePipeline Action Execution State Change"],
+  "detail": {
+    "state": ["STARTED"],
+    "type": { "category": ["Approval"] },
+    "pipeline": ["example-api-pipeline"]
+  }
+}
+```
+
+Only `STARTED` actions with category `Approval` and provider `Manual` trigger a notice.
+Other action events make no AWS calls. The step is the event's `<stage> / <action>`.
+The button opens the execution in the console without an approval token.
+
+The handler matches `action-execution-id` in `ListActionExecutions`, using the same permissions
+as outcome notices. It prefers the resolved configuration for the note, with `CustomData`
+followed by `ExternalEntityLink` on its own line. An action missing from the list gets a notice
+without a note. A finished approval gets no waiting notice.
+
+Use `TELEGRAM_THREAD_MAP=status.waiting:55` for a topic in the usual chat.
+With `TELEGRAM_WAITING_CHAT_ID`, the handler ignores `TELEGRAM_THREAD_ID` and `TELEGRAM_THREAD_MAP`.
+Only waiting notices read the two waiting settings. A failed delivery stays in the selected chat.
+
 ## Settings
 
 Environment variables of the function. Each Telegram setting can instead be given as `<NAME>_PARAMETER`, the name of a Parameter Store parameter; it is read with decryption once per container, so a key never sits in a template or function configuration. Setting both `<NAME>` and `<NAME>_PARAMETER` is a configuration error.
@@ -44,7 +74,9 @@ Environment variables of the function. Each Telegram setting can instead be give
 | `TELEGRAM_BOT_API_KEY` / `TELEGRAM_BOT_API_KEY_PARAMETER` | Yes | — | Telegram bot token. |
 | `TELEGRAM_CHAT_ID` / `TELEGRAM_CHAT_ID_PARAMETER` | Yes | — | Target chat or channel ID. |
 | `TELEGRAM_THREAD_ID` / `TELEGRAM_THREAD_ID_PARAMETER` | No | — | Direct [forum topic](telegram-notify.md#forum-topics) ID. |
-| `TELEGRAM_THREAD_MAP` / `TELEGRAM_THREAD_MAP_PARAMETER` | No | — | [Forum topic](telegram-notify.md#forum-topics) map by custom tag, release type, environment and default. |
+| `TELEGRAM_THREAD_MAP` / `TELEGRAM_THREAD_MAP_PARAMETER` | No | — | [Forum topic](telegram-notify.md#forum-topics) map by custom tag, status, release type, environment and default. |
+| `TELEGRAM_WAITING_CHAT_ID` / `TELEGRAM_WAITING_CHAT_ID_PARAMETER` | No | Usual chat | Chat for manual approvals. |
+| `TELEGRAM_WAITING_THREAD_ID` / `TELEGRAM_WAITING_THREAD_ID_PARAMETER` | No | Usual routing in the original chat, no topic in a separate chat | Direct topic for manual approvals. |
 | `TELEGRAM_SILENT` / `TELEGRAM_SILENT_PARAMETER` | No | `non-prod` | [Silent mode](telegram-notify.md#silent-notifications). |
 | `RELEASE_ORGANIZATION` | No | `ReleaseOrganization` tag, then repository owner | Organization hashtag override; links keep the repository owner. |
 | `RELEASE_ENVIRONMENT_TAG` | No | `Environment` | Name of the pipeline tag that holds the environment. |

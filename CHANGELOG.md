@@ -8,6 +8,7 @@
 - [`tag.<name>` topic keys](docs/telegram-notify.md#forum-topics) route Telegram notices by custom tag. CodePipeline reads `NotificationTags` from the pipeline ([#139](https://github.com/horat1us-oss/release-utils/issues/139)).
 - `sendAlarmNotice` accepts `replyTo`. The [CloudWatch handler](docs/aws-cloudwatch-notify.md#recovery-replies) can remember the alarm message and reply on recovery ([#148](https://github.com/horat1us-oss/release-utils/issues/148)).
 - [Waiting notices](docs/telegram-notify.md#waiting-for-approval) show a step and note. Deployment topics can match the release status ([#150](https://github.com/horat1us-oss/release-utils/issues/150)).
+- [CodePipeline manual approvals](docs/aws-codepipeline-notify.md#manual-approvals) send waiting notices with an optional separate chat and topic ([#151](https://github.com/horat1us-oss/release-utils/issues/151)).
 
 ### Fixed
 - `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.
