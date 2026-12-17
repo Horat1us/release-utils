@@ -62,7 +62,6 @@ const binCases = [
     { bin: "aws-ecs-deploy", args: ["--help"], status: 0, stdout: /Usage: aws-ecs-deploy/ },
     { bin: "codebuild-export-git-env", args: [], status: 0, stdout: /^\{/ },
     { bin: "docker-build", args: [], status: 0, stdout: /Building docker\.io\// },
-    { bin: "docker-build-nginx", args: ["dist", "bad file"], status: 1, stderr: /FALLBACK_FILE and NGINX_BASE_PATH may contain only/ },
     {
         bin: "telegram-notify-deploy", args: ["--dry-run", "--release-type=web"], status: 0, stdout: /"parse_mode": "HTML"/,
         env: { GITHUB_REPOSITORY: "example-org/example-api", GIT_COMMIT_MESSAGE: "fix: x", GIT_COMMIT_AUTHOR: "dev", GIT_COMMIT_URL: "https://github.com/example-org/example-api/commit/a1b2c3d" },

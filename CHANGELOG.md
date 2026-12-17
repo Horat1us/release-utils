@@ -1,6 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [7.0.0] - 2026-12-17
+
+### Removed
+- `docker-build-nginx` (`docker/nginx/build.sh`), deprecated in 6.2.0. Commit a `Dockerfile` and build it with `CONTAINER_NAME=nginx docker-build <directory> Dockerfile`, which logs in, pushes and writes `imagedefinitions.json` the same way. For the static `bobra/nginx` setup it built:
+  ```dockerfile
+  FROM docker.io/bobra/nginx:<version>-static
+  COPY . /static/
+  # fallback file other than /index.html, or a base path such as /cabinet:
+  # RUN static-fallback /404.html
+  ```
+  [The 6.2.0 guide](https://github.com/horat1us-oss/release-utils/blob/v6.2.0/docs/docker-nginx.md#migrating-to-docker-build) has the `Dockerfile` for each mode (#120).
 
 ### Added
 - The CodePipeline handler reads the organization from the `ReleaseOrganization` pipeline tag, or from the tag named by `RELEASE_ORGANIZATION_TAG`, so a run that fails at the source action still has an organization hashtag. `RELEASE_ORGANIZATION` still wins over the tag; without the tag, or with an empty value, the organization is the repository owner as before. See [the guide](docs/aws-codepipeline-notify.md#where-the-notice-comes-from) (#124).
@@ -8,7 +18,7 @@
 ## [6.2.0] - 2026-12-16
 
 ### Deprecated
-- `docker-build-nginx`: it prints a warning on stderr and still builds. Commit a `Dockerfile` starting from `bobra/nginx:<version>-static` and build it with `CONTAINER_NAME=nginx docker-build <directory> Dockerfile`, so the base image tag lives in your repository instead of in this package. [The guide](docs/docker-nginx.md#migrating-to-docker-build) has the `Dockerfile` for each mode (#119).
+- `docker-build-nginx`: it prints a warning on stderr and still builds. Commit a `Dockerfile` starting from `bobra/nginx:<version>-static` and build it with `CONTAINER_NAME=nginx docker-build <directory> Dockerfile`, so the base image tag lives in your repository instead of in this package. [The guide](https://github.com/horat1us-oss/release-utils/blob/v6.2.0/docs/docker-nginx.md#migrating-to-docker-build) has the `Dockerfile` for each mode (#119).
 
 ## [6.1.0] - 2026-12-16
 
