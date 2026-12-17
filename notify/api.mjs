@@ -6,14 +6,14 @@ import { sendAlarmNoticeWith, sendDeployNoticeWith } from "./deliver.mjs";
  * stays unreachable after the retries.
  *
  * @param {{
- *   status: 'success'|'failed'|'cancelled'|'superseded',
+ *   status: 'success'|'failed'|'cancelled'|'superseded'|'waiting',
  *   organization?: string, project?: string, environment?: string, releaseType?: string,
  *   version?: string, tag?: string, branch?: string,
  *   commit?: { sha?: string, url?: string, message?: string, author?: string },
  *   previousCommit?: string, repositoryUrl?: string, actor?: string, tags?: string[],
  *   releaseUrl?: { url: string, style?: 'link'|'button' },
  *   run?: { provider?: string, label: string, url: string, number?: string|number, durationMs?: number },
- *   failedStep?: string,
+ *   step?: string, failedStep?: string, note?: string,
  * }} deployment
  * @param {{
  *   telegram: { botApiKey?: string, chatId?: string|number, threadId?: number,

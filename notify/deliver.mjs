@@ -1,11 +1,9 @@
 import { sleep as defaultSleep } from "../utils/http.mjs";
 import {
-    collectSecrets, checkReleaseType, checkEnvironment, checkReleaseUrl, parseSilentMode, parseThreadId, parseThreadMap,
+    STATUSES, collectSecrets, checkReleaseType, checkEnvironment, checkReleaseUrl, parseSilentMode, parseThreadId, parseThreadMap,
 } from "./config.mjs";
 import { buildAlarmPayload, buildPayload } from "./format.mjs";
 import { sendMessage } from "./telegram.mjs";
-
-const STATUSES = ["success", "failed", "cancelled", "superseded"];
 
 // The one send path: the command and the API both send with `sendMessage`.
 export const deliver = (context, config, { apiKey, secrets, telegramApiBaseUrl = "https://api.telegram.org", sleep = defaultSleep }, render = buildPayload) =>
@@ -63,7 +61,7 @@ export const sendAlarmNoticeWith = async (alarm, options, internals = {}) => {
     return sendWith({ ...alarm, replyTo: options?.replyTo }, { environment, tags, releaseUrl: alarmUrl }, options, internals, buildAlarmPayload);
 };
 
-const sendWith = (context, { environment, tags, releaseUrl, releaseType, actor }, options, internals, render) => {
+const sendWith = (context, { environment, tags, releaseUrl, releaseType, actor, step, note }, options, internals, render) => {
     const { telegram = {}, dryRun = false } = options || {};
     if (environment) {
         checkEnvironment(environment);
@@ -89,6 +87,8 @@ const sendWith = (context, { environment, tags, releaseUrl, releaseType, actor }
         releaseUrl: releaseUrl && checkReleaseUrl(releaseUrl.url, releaseUrl.style ?? "link"),
         tags: tags.join(" "),
         actor,
+        step,
+        note,
     };
     if (telegram.threadId !== undefined) {
         config.threadId = parseThreadId(String(telegram.threadId), "telegram.threadId");

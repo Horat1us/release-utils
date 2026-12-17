@@ -44,6 +44,8 @@ const ALLOWED_KEYS = [
     "RELEASE_URL_STYLE",
     "RELEASE_ACTOR",
     "RELEASE_STATUS",
+    "RELEASE_STEP",
+    "RELEASE_NOTE",
     "META_VERSION",
 ];
 
