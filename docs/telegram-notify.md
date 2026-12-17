@@ -71,7 +71,7 @@ In **AWS CodeBuild** mode:
 > Prevent processing the same transaction twice.
 > Add regression coverage for repeated callbacks.
 
-master · 👤 #developer · ▶️ #maintainer
+master · a1b2c3d · 👤 #developer · ▶️ #maintainer
 
 #example_org · #example_api
 #success · #backend · #production
@@ -91,7 +91,7 @@ Failed at Deploy
 
 1. The status emoji (see [Release status](#release-status)) is followed immediately by 🛠️ for dev, 🧪 for test or 🔬 for staging. Production and an unset environment have no marker. The bold project keeps its spelling and punctuation. Mobile releases add ` · Android` or ` · iOS`. The version in `<code>` comes from CodeBuild as described above or the GitHub tag (`GITHUB_REF_TYPE=tag`). Without a version the header uses the branch, then the short hash.
 2. One `<blockquote expandable>` contains the complete commit message, including a single-line subject. Internal blank lines and indentation are preserved.
-3. The branch in `<code>` (`CODEBUILD_GIT_BRANCH` unless it is `HEAD`, or `GITHUB_REF_NAME` unless the ref is a tag; for a pull request GitHub gives `<number>/merge`), the short commit hash, linked to the commit (plain text: the Bot API does not allow `<code>` inside a link), `👤 #author`, and `▶️ #actor`, who started the release (see `--actor`), unless it is the same hashtag as the author. The hash and its link appear only when both the hash and the commit URL are known, so never in AWS CodeBuild mode, which has no commit URL. The hash is the first 7 characters of the `/commit/<sha>` part of the commit URL, so the hash and the link name the same commit; without one, of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub; see `--commit`).
+3. The branch in `<code>` (`CODEBUILD_GIT_BRANCH` unless it is `HEAD`, or `GITHUB_REF_NAME` unless the ref is a tag; for a pull request GitHub gives `<number>/merge`), the short commit hash, linked to the commit (plain text: the Bot API does not allow `<code>` inside a link), `👤 #author`, and `▶️ #actor`, who started the release (see `--actor`), unless it is the same hashtag as the author. The hash and its link appear only when both the hash and the commit URL are known. AWS CodeBuild builds the URL `https://github.com/<REPO_OWNER>/<REPO_NAME>/commit/<sha>` itself (see [Commit and Repository](#aws-codebuild-mode--commit-and-repository)). The hash is the first 7 characters of the `/commit/<sha>` part of the commit URL, so the hash and the link name the same commit; without one, of `CODEBUILD_GIT_SHORT_COMMIT`, `CODEBUILD_RESOLVED_SOURCE_VERSION` or `CODEBUILD_GIT_COMMIT` (AWS CodeBuild) or `GITHUB_SHA` (GitHub; see `--commit`).
 4. Organization and project hashtags share one line. The next contains the status hashtag (such as `#success`), release type, environment and custom tags, in order. Only the first occurrence of each normalized hashtag is kept across both lines.
 5. The CI line, items joined by ` · `:
    - The CI run, always first: `[provider ]<link>[ (duration)]`, where the link is `<label>[ #<number>]` to the run URL, and nothing when there is no URL. AWS CodeBuild: `AWS CodeBuild #<CODEBUILD_BUILD_NUMBER>` (shown when both the number and `CODEBUILD_BUILD_URL` are set), with the time from `CODEBUILD_START_TIME` to when the notifier runs (`42s`, `2m 14s`, `1h 5m`); a start time that is not a number, in the future or 24 h or more ago is ignored.
@@ -244,10 +244,12 @@ A `GIT_COMMIT_*` value set in the environment always wins over git, so any of th
 
 The commit message and author come only from `CODEBUILD_GIT_MESSAGE` and `CODEBUILD_GIT_AUTHOR` in `./env.json`, which [codebuild-export-git-env](codebuild-export-git-env.md) writes from a source with git history. Without git history, the [CodePipeline handler](aws-codepipeline-notify.md) takes the commit from the pipeline's source action. The notifier makes no GitHub API request.
 
+The commit line links the short hash to `https://github.com/<REPO_OWNER>/<REPO_NAME>/commit/<sha>` when both variables below are set and `<sha>` is a full 40-character commit hash that is not all zeros: `CODEBUILD_RESOLVED_SOURCE_VERSION`, the build source, or `CODEBUILD_GIT_COMMIT`, the checkout's `HEAD`, when the source revision is not such a hash. The shown hash is the first 7 characters of that SHA, even when `CODEBUILD_GIT_SHORT_COMMIT` names another commit. Without a link the commit line has no hash.
+
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `REPO_OWNER` | No | — | GitHub repository owner: the organization hashtag and the `Diff` link. |
-| `REPO_NAME` | No | — | GitHub repository name: the project and the `Diff` link. |
+| `REPO_OWNER` | No | — | GitHub repository owner: the organization hashtag, the commit link and the `Diff` link. |
+| `REPO_NAME` | No | — | GitHub repository name: the project, the commit link and the `Diff` link. |
 
 ## Behavior & Notes
 

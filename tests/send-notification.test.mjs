@@ -98,7 +98,7 @@ test("sendNotification posts the expected Telegram payload in GitHub mode", asyn
     }]);
 });
 
-test("sendNotification posts the expected Telegram payload in AWS mode, with the commit from env.json and no GitHub request", async () => {
+test("sendNotification posts the expected Telegram payload in AWS mode, with the commit from env.json, a local commit link and no GitHub request", async () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
     const fetched = [];
     const originalFetch = globalThis.fetch;
@@ -111,7 +111,9 @@ test("sendNotification posts the expected Telegram payload in AWS mode, with the
         fs.writeFileSync(path.join(cwd, "env.json"), JSON.stringify({
             CODEBUILD_BUILD_SUCCEEDING: "1",
             CODEBUILD_PROJECT: "org-site-release:1234",
-            CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe12345678",
+            CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe" + "1".repeat(32),
+            // The checkout's HEAD differs: the hash follows the linked build source.
+            CODEBUILD_GIT_SHORT_COMMIT: "c0ffee0",
             CODEBUILD_GIT_MESSAGE: "fix(payments): guard callback\r\n\r\nEmpty body & no signature.\r\n",
             CODEBUILD_GIT_AUTHOR: "Jane Doe",
             CODEBUILD_BUILD_NUMBER: "42",
@@ -140,7 +142,7 @@ test("sendNotification posts the expected Telegram payload in AWS mode, with the
             text: [
                 "✅ <b>Web-App</b> <code>1.4.2</code>",
                 "<blockquote expandable>fix(payments): guard callback\n\nEmpty body &amp; no signature.</blockquote>",
-                "👤 #jane_doe",
+                `<a href="https://github.com/example-org/site/commit/f00dbabe${"1".repeat(32)}">f00dbab</a> · 👤 #jane_doe`,
                 "#example_co · #web_app\n#success · #web · #production",
                 `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>`,
             ].join("\n\n"),
@@ -149,6 +151,38 @@ test("sendNotification posts the expected Telegram payload in AWS mode, with the
     } finally {
         capture.restore();
         globalThis.fetch = originalFetch;
+        fs.rmSync(cwd, { recursive: true, force: true });
+    }
+});
+
+test("sendNotification links the CodeBuild commit only for a full SHA and a complete repository", async () => {
+    const sha = "a".repeat(40);
+    const repo = { REPO_OWNER: "example-org", REPO_NAME: "site" };
+    const cases = [
+        ["source SHA", { CODEBUILD_RESOLVED_SOURCE_VERSION: sha }, repo, sha],
+        ["non-SHA source, checkout SHA", { CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe12345678", CODEBUILD_GIT_COMMIT: "b".repeat(40) }, repo, "b".repeat(40)],
+        ["no revision", {}, repo, undefined],
+        ["non-SHA revisions", { CODEBUILD_RESOLVED_SOURCE_VERSION: "refs/heads/master", CODEBUILD_GIT_COMMIT: "abc1234" }, repo, undefined],
+        ["all-zero SHA", { CODEBUILD_RESOLVED_SOURCE_VERSION: "0".repeat(40) }, repo, undefined],
+        ["no REPO_NAME", { CODEBUILD_RESOLVED_SOURCE_VERSION: sha }, { REPO_OWNER: "example-org" }, undefined],
+        ["no REPO_OWNER", { CODEBUILD_RESOLVED_SOURCE_VERSION: sha }, { REPO_NAME: "site" }, undefined],
+    ];
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
+    try {
+        for (const [name, variables, env, linked] of cases) {
+            fs.writeFileSync(path.join(cwd, "env.json"), JSON.stringify({
+                CODEBUILD_BUILD_SUCCEEDING: "1", CODEBUILD_PROJECT: "site:1", CODEBUILD_GIT_AUTHOR: "Jane Doe",
+                META_VERSION: "1.4.2", RELEASE_TYPE: "web", ...variables,
+            }));
+            const { output } = await captureLog(() => sendNotification({
+                env: { TELEGRAM_CHAT_ID: "-100123456", ...env }, argv: [...ARGV, "--dry-run"], cwd,
+            }));
+            const commitLine = JSON.parse(output).text.split("\n\n")[1];
+            assert.equal(commitLine, linked
+                ? `<a href="https://github.com/example-org/site/commit/${linked}">${linked.slice(0, 7)}</a> · 👤 #jane_doe`
+                : "👤 #jane_doe", name);
+        }
+    } finally {
         fs.rmSync(cwd, { recursive: true, force: true });
     }
 });
