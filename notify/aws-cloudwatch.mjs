@@ -4,6 +4,21 @@ import { checkEnvironment } from "./config.mjs";
 
 const states = new Set(["ALARM", "OK", "INSUFFICIENT_DATA"]);
 
+// Read only the fields we know. Later writers may append fields or destinations.
+function recoveryTargets(record, start) {
+    if (!start || !record?.startsWith("1 " + start + " ")) {
+        return [];
+    }
+    const targets = [];
+    for (const entry of record.split(" ").slice(2)) {
+        const [chatId, threadId, id] = entry.split(":");
+        if (chatId && (!threadId || /^[1-9]\d*$/.test(threadId)) && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))) {
+            targets.push({ chatId, threadId: threadId || undefined, messageId: Number(id) });
+        }
+    }
+    return targets;
+}
+
 export const createHandler = ({
     cloudwatch = lazyClient(() => import("@aws-sdk/client-cloudwatch"), "CloudWatchClient"),
     ssm, send = sendAlarmNotice, env,
@@ -50,13 +65,39 @@ export const createHandler = ({
         }
         const url = "https://" + region + ".console.aws.amazon.com/cloudwatch/home?region=" + region
             + "#alarmsV2:alarm/" + encodeURIComponent(name);
-        await sendNotice(send, {
+        const key = trim(vars.TELEGRAM_MESSAGE_TAG);
+        const record = key && Tags.find(tag => tag.Key === key)?.Value;
+        const options = { telegram };
+        if (key && state === "OK" && previous === "ALARM") {
+            options.replyTo = recoveryTargets(record, previousState.timestamp);
+        }
+        const message = await sendNotice(send, {
             name, region, state: state.toLowerCase(), previousState: previous?.toLowerCase(),
             organization: trim(vars.RELEASE_ORGANIZATION) || read("RELEASE_ORGANIZATION_TAG", "ReleaseOrganization"),
             project: read("RELEASE_PROJECT_TAG", "ReleaseProject"),
             environment, tags: read("NOTIFICATION_TAGS_TAG", "NotificationTags")?.split(/\s+/),
             alarmUrl: { url, style: "button" },
-        }, { telegram });
+        }, options);
+
+        // A post-delivery failure must never trigger a second notification.
+        if (!key || !message || (record !== undefined && !record.startsWith("1 "))) {
+            return;
+        }
+        try {
+            if (state === "ALARM" && detail.state.timestamp && message.message_id) {
+                const topic = message.is_topic_message ? message.message_thread_id : "";
+                const value = `1 ${detail.state.timestamp} ${telegram.chatId}:${topic}:${message.message_id}`;
+                if (value.length > 256) {
+                    console.warn("Skipping CloudWatch message tag longer than 256 characters");
+                    return;
+                }
+                await cloudwatch("TagResource", { ResourceARN: arn, Tags: [{ Key: key, Value: value }] });
+            } else if (options.replyTo?.length) {
+                await cloudwatch("UntagResource", { ResourceARN: arn, TagKeys: [key] });
+            }
+        } catch {
+            console.warn("Could not update CloudWatch message tag after Telegram delivery");
+        }
     };
 };
 

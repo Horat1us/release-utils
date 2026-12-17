@@ -66,6 +66,20 @@ Use an HTTP(S) URL with style `link` (default) or `button`. Alarms follow failur
 other states follow success settings. Without an explicit thread ID the environment and default
 topics are shared with deployments. Release type keys apply only to deployments.
 
+To reply to a prior message, pass `replyTo` next to `telegram` in the second argument.
+
+~~~js
+await sendAlarmNotice({ name: "High latency", state: "ok", previousState: "alarm" }, {
+    telegram: { botApiKey, chatId, threadId: 42 },
+    replyTo: [{ chatId, threadId: 42, messageId: 5678 }],
+});
+~~~
+
+The first entry matching the configured chat and resolved topic as strings wins. Omit
+`threadId` for a message outside a topic. With no match the notice is sent normally.
+[Telegram reply parameters](https://core.telegram.org/bots/api#replyparameters) allow
+delivery even if the original message has been deleted.
+
 ### Deployment sources
 
 To notify from the outcome of an AWS CodePipeline execution, use the Lambda handler [`@horat1us/release-utils/notify/aws-codepipeline`](aws-codepipeline-notify.md), which builds the deployment from the execution and calls this API.

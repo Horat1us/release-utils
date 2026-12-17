@@ -66,3 +66,47 @@ Exhausted transient delivery errors produce a warning and return. The handler do
 
 Use the [same tag routing settings as CodePipeline](aws-codepipeline-notify.md#routing-by-resource-tag).
 Leave `TELEGRAM_THREAD_ID` and its parameter alternative unset because an explicit topic wins.
+
+## Recovery replies
+
+Set `TELEGRAM_MESSAGE_TAG=TelegramMessage` to reply to the original alarm on recovery.
+Leave it unset to keep plain notices and read-only access. Reserve a distinct tag key
+for each function notifying on the same alarm. Avoid keys used for other metadata.
+
+After delivering ALARM, the handler saves the configured chat, the returned topic
+(only for a topic message) and message ID in one [alarm tag](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Tagging.html).
+
+~~~text
+1 2026-01-15T09:30:12.345+0000 -1001234567890:42:5678
+~~~
+
+Version 1 uses spaces between the version, exact ALARM `detail.state.timestamp` and
+one or more `chat:topic:message` entries. The writer emits one entry. An empty topic
+means no topic, as in `@channel::5678`. Readers ignore trailing entry fields, skip
+malformed entries and leave unknown versions untouched.
+
+For OK after ALARM, the existing tag lookup supplies the record. The start must equal
+`detail.previousState.timestamp` exactly. Only the matching chat and resolved topic
+receive a reply. After delivery the handler removes the matching version 1 record.
+Other transitions leave it alone. Failed delivery never changes the tag.
+
+If recovery arrives before the write or another tool removes the tag, the handler
+sends a plain recovery. A later ALARM replaces a stale version 1 record. Tools that
+manage tags may report drift. Values over 256 characters are skipped with a warning.
+Tag write and removal failures warn without retrying an already delivered notice.
+
+Add these permissions only when enabled. Scope the resource and key to the function.
+The [Null condition](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html)
+requires the tag keys to be present because `ForAllValues` alone also matches an absent key set.
+
+~~~json
+{
+  "Effect": "Allow",
+  "Action": ["cloudwatch:TagResource", "cloudwatch:UntagResource"],
+  "Resource": "arn:aws:cloudwatch:us-east-1:123456789012:alarm:example-api-*",
+  "Condition": {
+    "ForAllValues:StringEquals": { "aws:TagKeys": ["TelegramMessage"] },
+    "Null": { "aws:TagKeys": "false" }
+  }
+}
+~~~

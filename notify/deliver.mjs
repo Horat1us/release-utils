@@ -60,7 +60,7 @@ export const sendAlarmNoticeWith = async (alarm, options, internals = {}) => {
     if (alarmUrl !== undefined && !text(alarmUrl?.url)) {
         throw new Error("Error: Missing alarm URL");
     }
-    return sendWith(alarm, { environment, tags, releaseUrl: alarmUrl }, options, internals, buildAlarmPayload);
+    return sendWith({ ...alarm, replyTo: options?.replyTo }, { environment, tags, releaseUrl: alarmUrl }, options, internals, buildAlarmPayload);
 };
 
 const sendWith = (context, { environment, tags, releaseUrl, releaseType, actor }, options, internals, render) => {
