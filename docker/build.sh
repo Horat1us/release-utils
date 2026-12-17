@@ -8,6 +8,9 @@ for ARG in "$@"; do
 done
 set -- "${POSITIONAL[@]}"
 
+# IMAGE_TAG set by the caller is the complete tag; only a generated one gets the commit suffix.
+IMAGE_TAG_EXPLICIT=${IMAGE_TAG+1}
+
 IMAGE_REPOSITORY=${IMAGE_REPOSITORY-$( (jq '.name' package.json 2>/dev/null || jq -e '.name // empty' meta.json 2>/dev/null || basename "$(pwd)") | sed 's/[^a-z\/]//g')}
 CONTAINER_NAME=${CONTAINER_NAME-"app"}
 
@@ -24,6 +27,15 @@ if [[ -z ${IMAGE_TAG+x} && -n $IMAGE_TAG_SOURCE ]]; then
     fi
     IMAGE_TAG=$(jq -er '.version' "./${IMAGE_TAG_SOURCE}") || {
         echo "No .version in ./${IMAGE_TAG_SOURCE}" >&2
+        exit 1
+    }
+fi
+
+# Resolved once, before any registry access, so every step below uses the same tag.
+GIT_SHA=
+if [[ $IMAGE_TAG_GIT_SHA == 1 && -z $IMAGE_TAG_EXPLICIT ]]; then
+    GIT_SHA=$(git rev-parse --verify 'HEAD^{commit}') || {
+        echo "IMAGE_TAG_GIT_SHA=1 needs the checked-out Git commit, but HEAD cannot be resolved in $(pwd)" >&2
         exit 1
     }
 fi
@@ -48,6 +60,10 @@ else
 fi;
 
 set -e;
+
+if [[ -n $GIT_SHA ]]; then
+    IMAGE_TAG="${IMAGE_TAG:+${IMAGE_TAG}-}${GIT_SHA}"
+fi
 
 if [[ -n $DOCKER_LOGIN && -n $DOCKER_PASSWORD ]]; then
     printf '%s' "$DOCKER_PASSWORD" | docker login --username "$DOCKER_LOGIN" --password-stdin

@@ -30,6 +30,7 @@ All defaults below use `${VAR-default}` expansion (applied when the variable is 
 |---|---|---|
 | `IMAGE_REPOSITORY` | `.name` of `./package.json`, else of `./meta.json`, else `basename $(pwd)`, stripped to `[a-z/]` (e.g. `@horat1us/release-utils` → `horatus/releaseutils`) | Image repository name; explicit values (e.g. `my-org/api`) are used as-is (only the computed default runs through `sed 's/[^a-z\/]//g'`, dropping `@`, digits, `-`, etc.) |
 | `IMAGE_TAG` | `IMAGE_TAG_SOURCE` when set, else:<br>CodeBuild: `CODEBUILD_BUILD_NUMBER` (or `latest`)<br>Non-CodeBuild: `.version` of `./package.json`, else of `./meta.json` | Image tag |
+| `IMAGE_TAG_GIT_SHA` | *(unset)* | `1`: append `-<full SHA of the checked-out commit>` to a generated `IMAGE_TAG` (from `IMAGE_TAG_SOURCE`, the version files or the CodeBuild build number), e.g. `1.2.3-<sha>`. An explicit `IMAGE_TAG` is used as is. See **Commit tags** under [Behavior & Notes](#behavior--notes) |
 | `IMAGE_TAG_SOURCE` | *(unset)* | `package.json` or `meta.json`: take `IMAGE_TAG` from that file's `.version`, in CodeBuild too. Exits `1` on any other value, or when the file or its `.version` is missing. An explicit `IMAGE_TAG` wins |
 | `DOCKER_PUSH_LATEST` | *(unset)* | `1`: after pushing `<DOCKER_IMAGE>`, also tag and push `<registry>/<IMAGE_REPOSITORY>:latest`. `imagedefinitions.json` keeps the versioned image |
 | `DOCKER_SKIP_IF_EXISTS` | *(unset)* | `1`: when the registry already has `<DOCKER_IMAGE>`, skip the build and every push and still write `imagedefinitions.json` |
@@ -48,6 +49,7 @@ All defaults below use `${VAR-default}` expansion (applied when the variable is 
   - **Non-CodeBuild:** Sets the registry to `docker.io` (requires a Docker login for `docker push`: an existing one, or `DOCKER_LOGIN` / `DOCKER_PASSWORD`) and defaults `IMAGE_TAG` to `.version` from `./package.json`.
 - **Safe `DOCKER_BUILD_ARGS` forwarding:** Each name in `DOCKER_BUILD_ARGS` is exported if set in the shell (including script-computed variables like `IMAGE_TAG`) and passed as `--build-arg "$ARG"` without `=value`. Docker reads the value from the process environment, keeping secret values out of CLI arguments and build logs.
 - **Existing images:** `DOCKER_SKIP_IF_EXISTS=1` and `--check-only` run `docker manifest inspect <DOCKER_IMAGE>` after logging in. Any failure of that command counts as "not found", an authentication or network error included, so the worst case is a rebuild. The check only helps when the tag names the content: with the default CodeBuild tag (the build number) every build has a new tag, so set `IMAGE_TAG` or `IMAGE_TAG_SOURCE`.
+- **Commit tags:** with `IMAGE_TAG_GIT_SHA=1` and no explicit `IMAGE_TAG`, the script runs `git rev-parse HEAD` in the current directory once, before any `aws` or `docker` call, so a detached `HEAD` works. Without a commit (no repository, or a source without `.git`, such as some CodePipeline artifacts) it exits `1` and touches no registry. The tag is `<generated tag>-<sha>`, or the SHA alone when there is no generated tag. The check of `--check-only` and `DOCKER_SKIP_IF_EXISTS`, the build, the push, `imagedefinitions.json` and a forwarded `IMAGE_TAG` build arg all use that tag; `:latest` stays `:latest`. Two commits with one version then get two images, and a retry of the same commit reuses its own. Files such as `meta.json` are not changed.
 - **`:latest`:** a skipped build leaves `:latest` where it was. A repository with tag immutability (Amazon ECR) rejects the second push of `:latest`, so use `DOCKER_PUSH_LATEST=1` only with mutable tags. When `IMAGE_TAG` is `latest`, it is pushed once.
 - **`imagedefinitions.json` output:** Writes `./imagedefinitions.json` in the current working directory for [aws-ecs-deploy](aws-ecs-deploy.md) or AWS CodeDeploy:
   ```json
@@ -70,7 +72,7 @@ IMAGE_REPOSITORY=my-org/api IMAGE_TAG=1.2.3 CONTAINER_NAME=api \
   docker-build ./services/api ./services/api/Dockerfile.prod
 ```
 
-A CodeBuild project tagged from `meta.json` that installs dependencies only for a new version, pushes `:latest` and always leaves `imagedefinitions.json` for the deploy:
+A CodeBuild project tagged from `meta.json` that installs dependencies only for a new version, pushes `:latest` and always leaves `imagedefinitions.json` for the deploy (add `IMAGE_TAG_GIT_SHA=1` to rebuild for every new commit of the same version):
 
 ```bash
 export IMAGE_TAG_SOURCE=meta.json DOCKER_SKIP_IF_EXISTS=1 DOCKER_PUSH_LATEST=1
