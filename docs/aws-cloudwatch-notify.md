@@ -27,15 +27,23 @@ This filter sends alarms and recoveries while excluding initial OK and insuffici
 }
 ~~~
 
+The example matches every alarm in the account and region. Limit the rule to the intended
+alarms with `resources` (alarm ARNs) or a prefix filter on `detail.alarmName`.
+
 With a broader filter the handler also accepts `INSUFFICIENT_DATA` and any `OK`.
 Only an OK after ALARM gets `#resolved`. Unknown states and unrelated events are ignored.
-The Open button uses the event region and URL-encoded alarm name in the standard AWS partition.
-Other partitions receive the notice without a button because their console domains differ. No SNS wrapper is supported.
+The Open button uses the event region and URL-encoded alarm name. No SNS wrapper is supported.
 
 ## Settings and permissions
 
-Set `TELEGRAM_BOT_API_KEY` and `TELEGRAM_CHAT_ID`. Optional settings are `TELEGRAM_THREAD_ID`,
-`TELEGRAM_THREAD_MAP` and `TELEGRAM_SILENT`. See [topics and sound](telegram-notify.md#forum-topics).
+| Setting | Required | Purpose |
+|---|---|---|
+| `TELEGRAM_BOT_API_KEY` | Yes | Bot token |
+| `TELEGRAM_CHAT_ID` | Yes | Destination chat |
+| `TELEGRAM_THREAD_ID` | No | Explicit forum topic |
+| `TELEGRAM_THREAD_MAP` | No | [Forum topic map](telegram-notify.md#forum-topics) |
+| `TELEGRAM_SILENT` | No | [Silent mode](telegram-notify.md#silent-notifications), default `non-prod` |
+
 For each setting, use either a direct value or the parameter name in its `_PARAMETER` variant.
 Grant `ssm:GetParameter` on those parameters and `kms:Decrypt` for a customer-managed key.
 Successful reads are cached per function container.

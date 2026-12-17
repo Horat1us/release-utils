@@ -139,7 +139,7 @@ export const parseThreadId = (value, source) => {
     return Number(value);
 };
 
-export const parseThreadMap = (value, { hideKeys = false } = {}) => {
+export const parseThreadMap = (value) => {
     const topics = new Map();
     const seen = new Set();
     for (const entry of value.split(/\s*,\s*|\s+/)) {
@@ -157,7 +157,7 @@ export const parseThreadMap = (value, { hideKeys = false } = {}) => {
             || (key.startsWith('type.') && Object.hasOwn(RELEASE_TYPES, key.slice(5)))) {
             topics.set(key, id);
         } else {
-            console.warn(hideKeys ? "Warning: ignoring unknown TELEGRAM_THREAD_MAP key" : `Warning: ignoring unknown TELEGRAM_THREAD_MAP key "${key}"`);
+            console.warn(`Warning: ignoring unknown TELEGRAM_THREAD_MAP key "${key}"`);
         }
     }
     return topics;

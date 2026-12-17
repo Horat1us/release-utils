@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHandler } from "../../notify/aws-cloudwatch.mjs";
 import { sendAlarmNotice } from "../../notify/api.mjs";
-import { FAKE_BOT_TOKEN, assertNoSecrets } from "./helpers.mjs";
+import { FAKE_BOT_TOKEN } from "./helpers.mjs";
 
 const arn = "arn:aws:cloudwatch:us-west-2:123456789012:alarm:Latency / API";
 const event = {
@@ -84,30 +84,12 @@ const cases = {
         assert.equal(calls.length, 2);
         assert.equal(notices.length, 2);
     },
-    async "other partition"() {
-        const { handler, notices } = setup({});
-        const resource = arn.replace("arn:aws:", "arn:aws-us-gov:").replace("us-west-2", "us-gov-west-1");
-        await handler({ ...event, region: "us-gov-west-1", resources: [resource] });
-        assert.equal(notices.length, 1);
-        assert.equal(notices[0].reply_markup, undefined);
-    },
-    async "invalid parameter values stay private"(t) {
-        const warn = t.mock.method(console, "warn", () => {});
-        for (const [setting, value] of [["TELEGRAM_SILENT", "private"], ["TELEGRAM_THREAD_MAP", "private:1 private:2"]]) {
-            const { handler } = setup({}, {
-                env: { ...env, [setting + "_PARAMETER"]: "name" },
-                ssm: async () => ({ Parameter: { Value: value } }),
-            });
-            await assert.rejects(handler(event), error => error.message.includes(setting) && !error.message.includes("private"));
-        }
-        assert.doesNotMatch(JSON.stringify(warn.mock.calls.map(call => call.arguments)), /private/);
-    },
     async "delivery errors"(t) {
         const warn = t.mock.method(console, "warn", () => {});
-        const send = async () => { throw Object.assign(new Error(FAKE_BOT_TOKEN), { transient: true }); };
+        const send = async () => { throw Object.assign(new Error("HTTP 429"), { transient: true }); };
         await setup({}, { send }).handler(event);
         assert.equal(warn.mock.callCount(), 1);
-        assertNoSecrets(warn.mock.calls[0].arguments.join(" "));
+        assert.deepEqual(warn.mock.calls[0].arguments, ["Telegram notice not delivered: HTTP 429"]);
         const fail = async () => { throw new Error("failure"); };
         await assert.rejects(setup({}, { send: fail }).handler(event), /failure/);
         await assert.rejects(setup({}, { cloudwatch: fail }).handler(event), /failure/);

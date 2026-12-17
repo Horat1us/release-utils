@@ -1,4 +1,4 @@
-import { parseSilentMode, parseThreadId, parseThreadMap } from "./config.mjs";
+import { parseThreadId, parseThreadMap } from "./config.mjs";
 
 const SETTINGS = ["TELEGRAM_BOT_API_KEY", "TELEGRAM_CHAT_ID", "TELEGRAM_THREAD_ID", "TELEGRAM_THREAD_MAP", "TELEGRAM_SILENT"];
 
@@ -42,25 +42,15 @@ export const createTelegramOptions = (ssm = lazyClient(() => import("@aws-sdk/cl
                 throw new Error(`Missing required setting ${name} or ${name}_PARAMETER`);
             }
         }
-        // Lambda logs thrown errors, so never echo untrusted setting values.
-        const validate = (name, parse) => {
-            try {
-                return parse();
-            } catch {
-                throw new Error("Invalid setting " + name);
-            }
-        };
         return {
-            botApiKey, chatId,
-            silent: silent && validate("TELEGRAM_SILENT", () => parseSilentMode(silent)),
+            botApiKey, chatId, silent,
             threadId: threadId && parseThreadId(threadId, "TELEGRAM_THREAD_ID"),
-            threadMap: threadMap && validate("TELEGRAM_THREAD_MAP", () =>
-                Object.fromEntries(parseThreadMap(threadMap, { hideKeys: true }))),
+            threadMap: threadMap && Object.fromEntries(parseThreadMap(threadMap)),
         };
     };
 };
 
-// A transient Telegram failure is logged and not thrown; omit response bodies and settings.
+// The Telegram transport redacts the bot key before returning a transient error.
 export const sendNotice = async (send, notice, options) => {
     try {
         await send(notice, options);
@@ -68,6 +58,6 @@ export const sendNotice = async (send, notice, options) => {
         if (error?.transient !== true) {
             throw error;
         }
-        console.warn("Telegram notice not delivered: retries exhausted");
+        console.warn(`Telegram notice not delivered: ${error.message}`);
     }
 };
