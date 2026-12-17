@@ -46,17 +46,19 @@ Environment variables of the function. Each Telegram setting can instead be give
 | `TELEGRAM_THREAD_ID` / `TELEGRAM_THREAD_ID_PARAMETER` | No | — | Direct [forum topic](telegram-notify.md#forum-topics) ID. |
 | `TELEGRAM_THREAD_MAP` / `TELEGRAM_THREAD_MAP_PARAMETER` | No | — | [Forum topic](telegram-notify.md#forum-topics) map by release type, environment and default. |
 | `TELEGRAM_SILENT` / `TELEGRAM_SILENT_PARAMETER` | No | `non-prod` | [Silent mode](telegram-notify.md#silent-notifications). |
-| `RELEASE_ORGANIZATION` | No | repository owner | Organization hashtag override; links keep the repository owner. |
+| `RELEASE_ORGANIZATION` | No | `ReleaseOrganization` tag, then repository owner | Organization hashtag override; links keep the repository owner. |
 | `RELEASE_ENVIRONMENT_TAG` | No | `Environment` | Name of the pipeline tag that holds the environment. |
 | `RELEASE_TYPE_TAG` | No | `ReleaseType` | Name of the pipeline tag that holds the release type. |
 | `RELEASE_PROJECT_TAG` | No | `ReleaseProject` | Name of the pipeline tag that holds the project name. |
+| `RELEASE_ORGANIZATION_TAG` | No | `ReleaseOrganization` | Name of the pipeline tag that holds the organization. |
 | `GITHUB_SERVER_URL` | No | `https://github.com` | Base of repository and commit links, for GitHub Enterprise. |
 
 ## Where the notice comes from
 
 - **Pipeline tags:** the `Environment` tag (`dev`, `test`, `staging`, `production`) and the `ReleaseType` tag (`android`, `ios`, `web`, `backend`, `internal`, `telegram`, `package`). A missing tag leaves the value unset; an invalid value is a configuration error that names the tag.
-- **Project:** the `ReleaseProject` tag names the project in the header and its hashtag, so pipelines that build from one repository can be told apart. Without the tag, or with an empty value, the project is the repository name. The organization, the commit link and the repository link still come from the source action. The default is not `Project`, a tag often used for cost allocation with a wider name than one pipeline.
-- **Source action** (the action of category `Source`): `CommitId`, `CommitMessage`, `AuthorDisplayName`, `BranchName` and `FullRepositoryName` (`owner/repo`, split into organization and project, unless the `ReleaseProject` tag names it). The commit link, the repository link and the Diff against the previous commit appear only when `ProviderType` is `GitHub`.
+- **Project:** the `ReleaseProject` tag names the project in the header and its hashtag, so pipelines that build from one repository can be told apart. Without the tag, or with an empty value, the project is the repository name. The commit link and the repository link still come from the source action. The default is not `Project`, a tag often used for cost allocation with a wider name than one pipeline.
+- **Organization:** `RELEASE_ORGANIZATION` on the function, then the `ReleaseOrganization` tag, then the repository owner. The tag names the organization of a run that fails at the source action, which has no repository, when one function serves pipelines of several organizations. An empty tag value falls back to the repository owner. Links keep the repository owner.
+- **Source action** (the action of category `Source`): `CommitId`, `CommitMessage`, `AuthorDisplayName`, `BranchName` and `FullRepositoryName` (`owner/repo`, split into organization and project, unless the `ReleaseOrganization` and `ReleaseProject` tags name them). The commit link, the repository link and the Diff against the previous commit appear only when `ProviderType` is `GitHub`.
 - **Version:** the `META_VERSION` output variable of any action. Without it the header shows the branch. Export it from a CodeBuild action in `buildspec.yml`:
 
   ```yaml

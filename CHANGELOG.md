@@ -12,6 +12,9 @@
   ```
   [The 6.2.0 guide](https://github.com/horat1us-oss/release-utils/blob/v6.2.0/docs/docker-nginx.md#migrating-to-docker-build) has the `Dockerfile` for each mode (#120).
 
+### Added
+- The CodePipeline handler reads the organization from the `ReleaseOrganization` pipeline tag, or from the tag named by `RELEASE_ORGANIZATION_TAG`, so a run that fails at the source action still has an organization hashtag. `RELEASE_ORGANIZATION` still wins over the tag; without the tag, or with an empty value, the organization is the repository owner as before. See [the guide](docs/aws-codepipeline-notify.md#where-the-notice-comes-from) (#124).
+
 ## [6.2.0] - 2026-12-16
 
 ### Deprecated
