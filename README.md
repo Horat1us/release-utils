@@ -30,6 +30,7 @@ npx --package @horat1us/release-utils <command>
 | `export-json-env` | `env/export-json.mjs` | Export the top-level fields of a JSON file such as `meta.json` as environment variables | [docs/export-json-env.md](docs/export-json-env.md) |
 | `docker-build` | `docker/build.sh` | Build and push a Docker image using the project's `Dockerfile` | [docs/docker-build.md](docs/docker-build.md) |
 | `aws-ecs-deploy` | `aws/ecs/deploy.mjs` | Register a new AWS ECS task definition revision and update the service | [docs/aws-ecs-deploy.md](docs/aws-ecs-deploy.md) |
+| `aws-ecs-run-task` | `aws/ecs/run-task.mjs` | Run a new image as a one-off AWS ECS task, such as database migrations, and exit with its exit code | [docs/aws-ecs-run-task.md](docs/aws-ecs-run-task.md) |
 | `release` | `release.mjs` | Bump semantic version (`meta.json`, `package.json`, or git tag) and tag the release | [docs/release.md](docs/release.md) |
 
 ## Entry points
