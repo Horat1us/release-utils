@@ -59,6 +59,12 @@ const cases = {
         assert.equal(result.payload.text, "🔴 High latency\n\n#alarm");
         assert.equal(result.payload.chat_id, undefined);
     },
+    async "invalid metadata"() {
+        for (const key of ["project", "organization", "region", "environment", "tags"]) {
+            await assert.rejects(preview({ [key]: 123 }), new RegExp("Invalid alarm " + key));
+        }
+        await assert.rejects(preview({ tags: [null] }), /Invalid alarm tags/);
+    },
     async "bad state"() {
         await assert.rejects(preview({ state: "bad" }), /state/);
         await assert.rejects(preview({ previousState: "bad" }), /state/);

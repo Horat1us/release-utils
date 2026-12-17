@@ -156,7 +156,7 @@ export function buildPayload(context, config) {
 const ALARM_EMOJI = { alarm: "🔴", ok: "🟢", insufficient_data: "⚪" };
 
 export function buildAlarmPayload({ name, state, previousState, organization, project, region }, config) {
-    const { environment, releaseUrl, tags } = config;
+    const { environment, releaseUrl, tags = "" } = config;
     const label = state === "ok" && previousState === "alarm" ? "resolved" : state;
     const title = project ? '<b>' + escapeHtml(project) + '</b> · ' : "";
     const header = ALARM_EMOJI[state] + (ENVIRONMENTS[environment]?.emoji || "") + " " + title + escapeHtml(name);

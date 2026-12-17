@@ -49,6 +49,14 @@ export const sendAlarmNoticeWith = async (alarm, options, internals = {}) => {
     if (!text(name)) {
         throw new Error("Missing alarm name");
     }
+    for (const field of ["project", "organization", "region", "environment"]) {
+        if (alarm[field] !== undefined && typeof alarm[field] !== "string") {
+            throw new Error("Invalid alarm " + field + ": expected a string");
+        }
+    }
+    if (!Array.isArray(tags) || tags.some(tag => typeof tag !== "string")) {
+        throw new Error("Invalid alarm tags: expected an array of names");
+    }
     if (!STATES.includes(state) || (previousState !== undefined && !STATES.includes(previousState))) {
         throw new Error("Invalid alarm state or previousState");
     }
