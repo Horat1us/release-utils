@@ -14,7 +14,6 @@ export const sendNotification = async ({
     argv = process.argv,
     cwd = process.cwd(),
     telegramApiBaseUrl = "https://api.telegram.org",
-    githubApiBaseUrl = "https://api.github.com",
     sleep = defaultSleep,
     now = Date.now,
     readCommit = readGitCommit,
@@ -46,7 +45,7 @@ export const sendNotification = async ({
 
     const context = githubMode
         ? loadGitHubContext(env)
-        : await loadAwsContext(variables, env, { githubApiBaseUrl, sleep, now, secrets });
+        : loadAwsContext(variables, env, { now });
 
     return await deliver(
         { ...context, status: release.status ?? context.status },

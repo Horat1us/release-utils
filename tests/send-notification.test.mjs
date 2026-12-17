@@ -12,7 +12,7 @@ import { sendNotification } from "../notify/index.mjs";
 import { collectSecrets } from "../notify/config.mjs";
 import { formatErrorForLog } from "../utils/redact.mjs";
 import {
-    FAKE_BOT_TOKEN, FAKE_GH_TOKEN, SOCKET_DROP, assertNoSecrets, captureWarnings, withMockServer,
+    FAKE_BOT_TOKEN, FAKE_GH_TOKEN, FAKE_GH_TOKEN_B64, SOCKET_DROP, assertNoSecrets, captureWarnings, withMockServer,
 } from "./notify/helpers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,7 +29,7 @@ const GITHUB_ENV = {
     RELEASE_TYPE: "backend",
 };
 
-// A mock Telegram and GitHub server that records every request and answers with `reply(req)` or by default.
+// A mock Telegram server that records every request and answers with `reply(req)` or by default.
 const recordingServer = (requests, reply) => (req, res) => {
     let body = "";
     req.on("data", (chunk) => { body += chunk; });
@@ -37,7 +37,7 @@ const recordingServer = (requests, reply) => (req, res) => {
         requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : undefined });
         const answer = (reply && reply(req)) || {
             status: 200,
-            body: req.url.startsWith("/bot") ? { ok: true, result: { message_id: 42 } } : { html_url: "https://github.com/example-org/site/commit/f00dbabe12345678", author: { name: "Jane Doe" }, message: "fix(payments): guard callback\r\n\r\nEmpty body & no signature.\r\n" },
+            body: { ok: true, result: { message_id: 42 } },
         };
         if (answer.status) {
             res.writeHead(answer.status, { "Content-Type": "application/json" });
@@ -54,7 +54,7 @@ const withRecording = async (fn, reply) => {
 };
 
 const send = (baseUrl, env, extra = {}) => sendNotification({
-    env, argv: [...ARGV, ...(extra.args || [])], telegramApiBaseUrl: baseUrl, githubApiBaseUrl: baseUrl, ...extra,
+    env, argv: [...ARGV, ...(extra.args || [])], telegramApiBaseUrl: baseUrl, ...extra,
 });
 
 // Runs fn while collecting what it prints with console.log.
@@ -98,13 +98,22 @@ test("sendNotification posts the expected Telegram payload in GitHub mode", asyn
     }]);
 });
 
-test("sendNotification posts the expected Telegram payload in AWS mode, reading the commit from GitHub", async () => {
+test("sendNotification posts the expected Telegram payload in AWS mode, with the commit from env.json and no GitHub request", async () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
+    const fetched = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (url, init) => {
+        fetched.push(String(url));
+        return originalFetch(url, init);
+    };
+    const capture = captureWarnings();
     try {
         fs.writeFileSync(path.join(cwd, "env.json"), JSON.stringify({
             CODEBUILD_BUILD_SUCCEEDING: "1",
             CODEBUILD_PROJECT: "org-site-release:1234",
             CODEBUILD_RESOLVED_SOURCE_VERSION: "f00dbabe12345678",
+            CODEBUILD_GIT_MESSAGE: "fix(payments): guard callback\r\n\r\nEmpty body & no signature.\r\n",
+            CODEBUILD_GIT_AUTHOR: "Jane Doe",
             CODEBUILD_BUILD_NUMBER: "42",
             CODEBUILD_BUILD_URL: "https://console.aws.amazon.com/codebuild/42",
             RELEASE_ORGANIZATION: "Example Co",
@@ -116,27 +125,50 @@ test("sendNotification posts the expected Telegram payload in AWS mode, reading 
         }));
         fs.writeFileSync(path.join(cwd, "meta.json"), JSON.stringify({ version: "1.4.2" }));
 
+        // A token left in the build changes nothing: the only request is the Telegram one.
         const { requests } = await withRecording((baseUrl) => send(baseUrl, {
             TELEGRAM_BOT_API_KEY: FAKE_BOT_TOKEN, TELEGRAM_CHAT_ID: "-100123456",
             GITHUB_AUTH_TOKEN: FAKE_GH_TOKEN, REPO_OWNER: "example-org", REPO_NAME: "site",
         }, { cwd }));
 
-        assert.deepEqual(requests.map(({ method, url }) => `${method} ${url}`), [
-            "GET /repos/example-org/site/git/commits/f00dbabe12345678",
-            `POST /bot${FAKE_BOT_TOKEN}/sendMessage`,
-        ]);
-        assert.deepEqual(requests[1].body, {
+        assert.deepEqual(requests.map(({ method, url }) => `${method} ${url}`), [`POST /bot${FAKE_BOT_TOKEN}/sendMessage`]);
+        assert.deepEqual(fetched.map((url) => new URL(url).pathname), [`/bot${FAKE_BOT_TOKEN}/sendMessage`]);
+        assert.deepEqual(capture.warnings, []);
+        assert.deepEqual(requests[0].body, {
             chat_id: "-100123456",
             parse_mode: "HTML",
             text: [
                 "✅ <b>Web-App</b> <code>1.4.2</code>",
                 "<blockquote expandable>fix(payments): guard callback\n\nEmpty body &amp; no signature.</blockquote>",
-                `<a href="https://github.com/example-org/site/commit/f00dbabe12345678">f00dbab</a> · 👤 #jane_doe`,
+                "👤 #jane_doe",
                 "#example_co · #web_app\n#success · #web · #production",
                 `AWS <a href="https://console.aws.amazon.com/codebuild/42">CodeBuild #42</a>`,
             ].join("\n\n"),
             link_preview_options: { is_disabled: true },
         });
+    } finally {
+        capture.restore();
+        globalThis.fetch = originalFetch;
+        fs.rmSync(cwd, { recursive: true, force: true });
+    }
+});
+
+test("sendNotification --dry-run in AWS mode redacts a leftover GITHUB_AUTH_TOKEN", async () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-test-"));
+    try {
+        fs.writeFileSync(path.join(cwd, "env.json"), JSON.stringify({
+            CODEBUILD_BUILD_SUCCEEDING: "1",
+            CODEBUILD_PROJECT: "example-api:1234",
+            CODEBUILD_GIT_MESSAGE: `leak ${FAKE_GH_TOKEN} ${FAKE_GH_TOKEN_B64}`,
+            RELEASE_TYPE: "backend",
+        }));
+        const { output } = await captureLog(() => sendNotification({
+            env: { TELEGRAM_CHAT_ID: "-100123456", GITHUB_AUTH_TOKEN: ` ${FAKE_GH_TOKEN} ` },
+            argv: [...ARGV, "--dry-run"], cwd,
+        }));
+        assertNoSecrets(output);
+        // The raw value takes its surrounding spaces with it.
+        assert.match(output, /leak\[REDACTED\]\[REDACTED\]/);
     } finally {
         fs.rmSync(cwd, { recursive: true, force: true });
     }
