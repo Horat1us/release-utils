@@ -331,6 +331,150 @@ test("docker-build --check-only reports the image by exit code and builds nothin
     }
 });
 
+// One checkout and one fake registry kept across runs: `push` records the image, `manifest inspect` looks it up.
+function gitShaWorkspace() {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-docker-sha-"));
+    const stubBin = path.join(tmpDir, "bin");
+    const workDir = path.join(tmpDir, "app");
+    const registry = path.join(tmpDir, "registry.log");
+    const dockerLog = path.join(tmpDir, "docker-calls.log");
+    fs.mkdirSync(stubBin);
+    fs.mkdirSync(workDir);
+    fs.writeFileSync(registry, "");
+    writeExecutable(
+        path.join(stubBin, "docker"),
+        `#!/bin/sh
+printf '%s\\n' "$*" >> "${dockerLog}"
+if [ "$1" = "manifest" ]; then grep -qxF "$3" "${registry}"; exit $?; fi
+if [ "$1" = "push" ]; then printf '%s\\n' "$2" >> "${registry}"; fi
+`
+    );
+    writeExecutable(
+        path.join(stubBin, "aws"),
+        `#!/bin/sh
+if [ "$1" = "sts" ]; then echo 123456789012; else echo ecr-token; fi
+`
+    );
+    const gitEnv = {
+        GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_CEILING_DIRECTORIES: tmpDir,
+        GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com",
+    };
+    const git = (...args) => {
+        const result = spawnSync("git", args, { cwd: workDir, encoding: "utf8", env: { ...process.env, ...gitEnv } });
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout.trim();
+    };
+    const commit = (files) => {
+        if (!fs.existsSync(path.join(workDir, ".git"))) {
+            git("init", "-q");
+        }
+        for (const [name, content] of Object.entries(files)) {
+            fs.writeFileSync(path.join(workDir, name), typeof content === "string" ? content : JSON.stringify(content));
+        }
+        git("add", "-A");
+        git("commit", "-q", "-m", "change");
+        return git("rev-parse", "HEAD");
+    };
+    const run = ({ env = {}, args = [] } = {}) => {
+        fs.writeFileSync(dockerLog, "");
+        fs.rmSync(path.join(workDir, "imagedefinitions.json"), { force: true });
+        const result = spawnSync("bash", [DOCKER_BUILD_SCRIPT, ...args], {
+            cwd: workDir,
+            encoding: "utf8",
+            env: { PATH: `${stubBin}:${process.env.PATH}`, ...gitEnv, ...env },
+        });
+        const definitionsFile = path.join(workDir, "imagedefinitions.json");
+        return {
+            status: result.status,
+            stderr: result.stderr,
+            dockerCalls: fs.readFileSync(dockerLog, "utf8").trim().split("\n").filter(Boolean),
+            imageUri: fs.existsSync(definitionsFile) ? JSON.parse(fs.readFileSync(definitionsFile, "utf8"))[0].imageUri : undefined,
+        };
+    };
+    return { workDir, git, commit, run, cleanup: () => fs.rmSync(tmpDir, { recursive: true, force: true }) };
+}
+
+test("docker-build IMAGE_TAG_GIT_SHA=1 keeps two commits of one version apart and reuses a retry's image", () => {
+    const ws = gitShaWorkspace();
+    try {
+        const env = { IMAGE_REPOSITORY: "example/app", IMAGE_TAG_SOURCE: "meta.json", IMAGE_TAG_GIT_SHA: "1", DOCKER_SKIP_IF_EXISTS: "1" };
+        const shaA = ws.commit({ "Dockerfile": "FROM scratch\n", "meta.json": { version: "1.2.3" } });
+        const first = ws.run({ env });
+        assert.equal(first.status, 0, first.stderr);
+        assert.equal(first.imageUri, `docker.io/example/app:1.2.3-${shaA}`);
+
+        // Same version, new commit: the first commit's image is not reused.
+        const shaB = ws.commit({ "app.txt": "second\n" });
+        const imageB = `docker.io/example/app:1.2.3-${shaB}`;
+        assert.equal(ws.run({ env, args: ["--check-only"] }).status, 1);
+        const second = ws.run({ env: { ...env, DOCKER_PUSH_LATEST: "1" } });
+        assert.equal(second.status, 0, second.stderr);
+        assert.deepEqual(second.dockerCalls.map((call) => call.split(" ").slice(0, 2).join(" ")), [
+            `manifest inspect`, `build -t`, `push ${imageB}`, `tag ${imageB}`, "push docker.io/example/app:latest",
+        ]);
+        assert.equal(second.imageUri, imageB);
+        assert.equal(fs.readFileSync(path.join(ws.workDir, "meta.json"), "utf8"), JSON.stringify({ version: "1.2.3" }));
+
+        // A retry of the same commit, detached: its own image is reused and still deployed.
+        ws.git("checkout", "-q", "--detach", shaB);
+        assert.equal(ws.run({ env, args: ["--check-only"] }).status, 0);
+        const retry = ws.run({ env });
+        assert.equal(retry.status, 0, retry.stderr);
+        assert.deepEqual(retry.dockerCalls, [`manifest inspect ${imageB}`]);
+        assert.equal(retry.imageUri, imageB);
+    } finally {
+        ws.cleanup();
+    }
+});
+
+test("docker-build IMAGE_TAG_GIT_SHA=1 suffixes package.json and CodeBuild tags, never an explicit IMAGE_TAG", () => {
+    const ws = gitShaWorkspace();
+    try {
+        const sha = ws.commit({ "Dockerfile": "FROM scratch\n", "package.json": { name: "example-web", version: "2.0.0" } });
+        const registry = "123456789012.dkr.ecr.eu-central-1.amazonaws.com";
+        const cases = [
+            [{}, "docker.io/exampleweb:2.0.0"],
+            [{ IMAGE_TAG_GIT_SHA: "1" }, `docker.io/exampleweb:2.0.0-${sha}`],
+            [{ IMAGE_TAG_GIT_SHA: "true" }, "docker.io/exampleweb:2.0.0"],
+            [{ IMAGE_TAG_GIT_SHA: "1", IMAGE_TAG_SOURCE: "package.json", CODEBUILD_BUILD_ID: "example:7" }, `${registry}/exampleweb:2.0.0-${sha}`],
+            [{ IMAGE_TAG_GIT_SHA: "1", CODEBUILD_BUILD_ID: "example:7", CODEBUILD_BUILD_NUMBER: "7" }, `${registry}/exampleweb:7-${sha}`],
+            [{ IMAGE_TAG_GIT_SHA: "1", IMAGE_TAG: "custom" }, "docker.io/exampleweb:custom"],
+        ];
+        for (const [env, imageUri] of cases) {
+            const result = ws.run({ env });
+            assert.equal(result.status, 0, `${JSON.stringify(env)}: ${result.stderr}`);
+            assert.equal(result.imageUri, imageUri, JSON.stringify(env));
+        }
+    } finally {
+        ws.cleanup();
+    }
+});
+
+test("docker-build IMAGE_TAG_GIT_SHA=1 fails before any registry access without a Git commit", () => {
+    const ws = gitShaWorkspace();
+    try {
+        fs.writeFileSync(path.join(ws.workDir, "Dockerfile"), "FROM scratch\n");
+        fs.writeFileSync(path.join(ws.workDir, "meta.json"), JSON.stringify({ version: "1.2.3" }));
+        const env = { IMAGE_REPOSITORY: "example/app", IMAGE_TAG_SOURCE: "meta.json", IMAGE_TAG_GIT_SHA: "1" };
+
+        for (const args of [[], ["--check-only"]]) {
+            const failed = ws.run({ env, args });
+            assert.equal(failed.status, 1, args.join(" "));
+            assert.match(failed.stderr, /IMAGE_TAG_GIT_SHA=1 needs the checked-out Git commit/);
+            assert.deepEqual(failed.dockerCalls, []);
+            assert.equal(failed.imageUri, undefined);
+        }
+
+        // An explicit IMAGE_TAG needs no Git.
+        const explicit = ws.run({ env: { ...env, IMAGE_TAG: "1.2.3" } });
+        assert.equal(explicit.status, 0, explicit.stderr);
+        assert.equal(explicit.imageUri, "docker.io/example/app:1.2.3");
+    } finally {
+        ws.cleanup();
+    }
+});
+
 test("aws/ecs/deploy.mjs updates ECS service without tracing task definition secrets to stdout or stderr", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "release-utils-ecs-deploy-"));
     const stubBin = path.join(tmpDir, "bin");
