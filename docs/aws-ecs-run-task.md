@@ -47,7 +47,7 @@ A missing required value, an unknown flag, a flag given an empty value, a `--tim
 - Registers the new revision and runs it with `aws ecs run-task`, `count` `1` and `startedBy` `release-utils`. The task definition and the `run-task` input go through `--cli-input-json` in `0600` files in a new temporary directory, removed afterwards, also on failure. Container `environment` values never appear in process arguments or output.
 - When `run-task` starts no task, prints its `failures` and exits `1`.
 - Prints `Started ECS task <id> of <family>:<revision> in cluster <cluster>`, and a CloudWatch Logs console link when the container has a [log stream](#logs).
-- Checks the task with `aws ecs describe-tasks` every 6 seconds until it stops. Then:
+- Checks the task with `aws ecs describe-tasks` every 6 seconds until it stops. A task that `describe-tasks` does not return yet (`MISSING`, as the ECS API is eventually consistent) counts as not stopped. Then:
   - The container exited: prints `Task <id> stopped: <container> exited with <code>` and exits with that code.
   - The container has no exit code, such as when the image cannot be pulled or the task runs out of memory: prints the task's `stoppedReason` and the container's `reason` to `stderr` and exits `1`.
 - When `--timeout` passes first, prints the task ID to `stderr` and exits `124`. The task keeps running: stopping a migration halfway can leave it partly applied. Stop it with `aws ecs stop-task` if needed.

@@ -40,7 +40,7 @@ function runTask({
         } }));
         fs.writeFileSync(file("services.json"), JSON.stringify(services));
         fs.writeFileSync(file("run.json"), JSON.stringify(run));
-        fs.writeFileSync(file("tasks.json"), JSON.stringify({ tasks: [task], failures: [] }));
+        fs.writeFileSync(file("tasks.json"), JSON.stringify(task ? { tasks: [task], failures: [] } : { tasks: [], failures: [{ arn: TASK_ARN, reason: "MISSING" }] }));
         fs.writeFileSync(file("bin/aws"), `#!/bin/sh
 printf '%s\\n' "$*" >> "${file("calls.log")}"
 for arg; do case "$arg" in file://*) input="\${arg#file://}" ;; esac; done
@@ -144,13 +144,15 @@ test("aws-ecs-run-task refuses a task definition without exactly one essential c
     }
 });
 
-test("aws-ecs-run-task --timeout exits 124 and leaves the task running", () => {
-    const { result, calls } = runTask({ args: ["--timeout", "0.001"], task: { lastStatus: "RUNNING", containers: [{ name: "app" }] } });
+test("aws-ecs-run-task --timeout exits 124 and leaves the task running, also while describe-tasks does not see it yet", () => {
+    for (const [task, status] of [[{ lastStatus: "RUNNING", containers: [{ name: "app" }] }, "RUNNING"], [null, "MISSING"]]) {
+        const { result, calls } = runTask({ args: ["--timeout", "0.001"], task });
 
-    assert.equal(result.status, 124);
-    assert.match(result.stderr, /task 0123abcd is still RUNNING after 0\.001 minutes; it was not stopped/);
-    assert.ok(calls.at(-1).startsWith("ecs describe-tasks"), calls.join("\n"));
-    assert.ok(!calls.some((call) => call.includes("stop-task")));
+        assert.equal(result.status, 124, `stderr: ${result.stderr}`);
+        assert.match(result.stderr, new RegExp(`task 0123abcd is still ${status} after 0\\.001 minutes; it was not stopped`));
+        assert.ok(calls.at(-1).startsWith("ecs describe-tasks"), calls.join("\n"));
+        assert.ok(!calls.some((call) => call.includes("stop-task")));
+    }
 });
 
 test("aws-ecs-run-task --logs prints the container's log events", () => {

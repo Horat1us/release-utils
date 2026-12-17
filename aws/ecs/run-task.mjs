@@ -178,10 +178,8 @@ async function main() {
     let token;
     for (;;) {
         const described = aws(["ecs", "describe-tasks", "--cluster", cluster, "--tasks", taskArn], region);
-        const task = described?.tasks?.[0];
-        if (!task) {
-            throw new Error(`Task ${taskId} not found: ${describeFailures(described?.failures) || "no task returned"}`);
-        }
+        // Right after run-task the task can be MISSING for a moment: the ECS API is eventually consistent.
+        const task = described?.tasks?.[0] ?? { lastStatus: "MISSING" };
         if (options.logs && logs) {
             token = printLogEvents(logs, token);
         }
