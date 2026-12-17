@@ -43,8 +43,9 @@ The Open button uses the event region and URL-encoded alarm name. No SNS wrapper
 | `TELEGRAM_THREAD_ID` | No | Explicit forum topic |
 | `TELEGRAM_THREAD_MAP` | No | [Forum topic map](telegram-notify.md#forum-topics) |
 | `TELEGRAM_SILENT` | No | [Silent mode](telegram-notify.md#silent-notifications), default `non-prod` |
+| `TELEGRAM_MESSAGE_TAG` | No | Alarm tag key for [recovery replies](#recovery-replies), direct value only |
 
-For each setting, use either a direct value or the parameter name in its `_PARAMETER` variant.
+Except for `TELEGRAM_MESSAGE_TAG`, set each value directly or supply a parameter name in its `_PARAMETER` variant.
 Grant `ssm:GetParameter` on those parameters and `kms:Decrypt` for a customer-managed key.
 Successful reads are cached per function container.
 
@@ -91,7 +92,8 @@ receive a reply. After delivery the handler removes the matching version 1 recor
 Other transitions leave it alone. Failed delivery never changes the tag.
 
 If recovery arrives before the write or another tool removes the tag, the handler
-sends a plain recovery. A later ALARM replaces a stale version 1 record. Tools that
+sends a plain recovery. A new ALARM overwrites the previous record regardless of version.
+If recovery cleanup overlaps the next ALARM, it can remove the newer record, leaving the next recovery unthreaded. Tools that
 manage tags may report drift. Values over 256 characters are skipped with a warning.
 Tag write and removal failures warn without retrying an already delivered notice.
 

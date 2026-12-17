@@ -80,7 +80,7 @@ export const createHandler = ({
         }, options);
 
         // A post-delivery failure must never trigger a second notification.
-        if (!key || !message || (record !== undefined && !record.startsWith("1 "))) {
+        if (!key || !message) {
             return;
         }
         try {
@@ -95,8 +95,9 @@ export const createHandler = ({
             } else if (options.replyTo?.length) {
                 await cloudwatch("UntagResource", { ResourceARN: arn, TagKeys: [key] });
             }
-        } catch {
-            console.warn("Could not update CloudWatch message tag after Telegram delivery");
+        } catch (error) {
+            const operation = state === "ALARM" ? "TagResource" : "UntagResource";
+            console.warn(`CloudWatch ${operation} failed after Telegram delivery: ${error.name}: ${error.message}`);
         }
     };
 };

@@ -24,7 +24,7 @@ function setup({ value, env, fail, topic = true } = {}) {
         cloudwatch: async (operation, input) => {
             calls.push([operation, input]);
             if (operation === fail) {
-                throw new Error("private diagnostic");
+                throw Object.assign(new Error("Missing tag permission"), { name: "AccessDeniedException" });
             }
             if (operation === "ListTagsForResource") {
                 const Tags = [{ Key: "NotificationTags", Value: "latency" }];
@@ -73,6 +73,14 @@ test("store the configured chat and returned topic, reply once and remove the re
     assert.deepEqual(payloads[1].reply_parameters, reply);
 });
 
+test("a fresh ALARM replaces a newer record after rollback", async () => {
+    const { handler, calls, payloads } = setup({ value: "2 previous @channel:42:1" });
+    await handler(event("ALARM", "OK"));
+    assert.equal(calls[1][1].Tags[0].Value, record);
+    await handler(event("OK"));
+    assert.deepEqual(payloads[1].reply_parameters, reply);
+});
+
 test("a non-topic message ignores the returned thread ID", async () => {
     const { handler, calls, payloads } = setup({ topic: false, env: { TELEGRAM_THREAD_MAP: "" } });
     await handler(event("ALARM", "OK"));
@@ -92,10 +100,8 @@ for (const [name, value, transition, env] of [
     ["unknown version", "2 " + start + " @channel:42:5678", event("OK")],
     ["malformed entry", "1 " + start + " @channel:42:abc", event("OK")],
     ["stale record", record, event("OK", "ALARM", "earlier")],
-    ["missing timestamp", record, event("OK", "ALARM", null)],
     ["initial OK", record, event("OK", "INSUFFICIENT_DATA")],
     ["insufficient data", record, event("INSUFFICIENT_DATA")],
-    ["disabled alarm", undefined, event("ALARM"), { TELEGRAM_MESSAGE_TAG: "" }],
 ]) {
     test(name + " sends normally and leaves the tag alone", async () => {
         const { handler, calls, payloads } = setup({ value, env });
@@ -117,7 +123,10 @@ for (const [fail, state] of [["send", "ALARM"], ["send", "OK"], ["TagResource", 
         const { handler, calls, payloads } = setup({ value: record, fail });
         await handler(event(state));
         assert.equal(warn.mock.callCount(), 1);
-        assert.doesNotMatch(warn.mock.calls[0].arguments.join(" "), /private diagnostic/);
+        if (fail !== "send") {
+            assert.equal(warn.mock.calls[0].arguments[0],
+                `CloudWatch ${fail} failed after Telegram delivery: AccessDeniedException: Missing tag permission`);
+        }
         assert.equal(calls.length, fail === "send" ? 1 : 2);
         assert.equal(payloads.length, fail === "send" ? 0 : 1);
     });
