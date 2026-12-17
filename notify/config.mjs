@@ -1,3 +1,5 @@
+import { toHashtag } from "./hashtag.mjs";
+
 export const RELEASE_TYPES = {
     android: { platform: 'Android' },
     ios: { platform: 'iOS' },
@@ -147,13 +149,21 @@ export const parseThreadMap = (value) => {
         if (!match) {
             throw new Error("Error: Invalid TELEGRAM_THREAD_MAP entry: expected key:id");
         }
-        const [, key, rawId] = match;
+        const [, rawKey, rawId] = match;
+        let key = rawKey;
+        if (key.startsWith("tag.")) {
+            const tag = toHashtag(rawKey.slice(4));
+            if (!tag) {
+                throw new Error("Error: Invalid TELEGRAM_THREAD_MAP tag name");
+            }
+            key = "tag." + tag.slice(1);
+        }
         if (seen.has(key)) {
             throw new Error(`Error: Duplicate TELEGRAM_THREAD_MAP key "${key}"`);
         }
         seen.add(key);
         const id = parseThreadId(rawId, `TELEGRAM_THREAD_MAP entry for "${key}"`);
-        if (key === 'default' || Object.hasOwn(ENVIRONMENTS, key)
+        if (key.startsWith('tag.') || key === 'default' || Object.hasOwn(ENVIRONMENTS, key)
             || (key.startsWith('type.') && Object.hasOwn(RELEASE_TYPES, key.slice(5)))) {
             topics.set(key, id);
         } else {

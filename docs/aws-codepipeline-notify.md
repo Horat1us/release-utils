@@ -44,7 +44,7 @@ Environment variables of the function. Each Telegram setting can instead be give
 | `TELEGRAM_BOT_API_KEY` / `TELEGRAM_BOT_API_KEY_PARAMETER` | Yes | — | Telegram bot token. |
 | `TELEGRAM_CHAT_ID` / `TELEGRAM_CHAT_ID_PARAMETER` | Yes | — | Target chat or channel ID. |
 | `TELEGRAM_THREAD_ID` / `TELEGRAM_THREAD_ID_PARAMETER` | No | — | Direct [forum topic](telegram-notify.md#forum-topics) ID. |
-| `TELEGRAM_THREAD_MAP` / `TELEGRAM_THREAD_MAP_PARAMETER` | No | — | [Forum topic](telegram-notify.md#forum-topics) map by release type, environment and default. |
+| `TELEGRAM_THREAD_MAP` / `TELEGRAM_THREAD_MAP_PARAMETER` | No | — | [Forum topic](telegram-notify.md#forum-topics) map by custom tag, release type, environment and default. |
 | `TELEGRAM_SILENT` / `TELEGRAM_SILENT_PARAMETER` | No | `non-prod` | [Silent mode](telegram-notify.md#silent-notifications). |
 | `RELEASE_ORGANIZATION` | No | `ReleaseOrganization` tag, then repository owner | Organization hashtag override; links keep the repository owner. |
 | `RELEASE_ENVIRONMENT_TAG` | No | `Environment` | Name of the pipeline tag that holds the environment. |
@@ -88,3 +88,10 @@ The function also needs the usual permission to write its CloudWatch logs.
 - A transient Telegram failure (outage or rate limit after the retries) is logged with a warning and not thrown.
 - Any other Telegram error throws.
 - Logs and errors never contain the bot key, including a key read from Parameter Store.
+
+## Routing by resource tag
+
+Set the resource tag `NotificationTags` to whitespace-separated names such as `database migration`.
+Use `NOTIFICATION_TAGS_TAG` to rename the key. These names become hashtags and can select a
+[forum topic](telegram-notify.md#forum-topics) through `TELEGRAM_THREAD_MAP=tag.database:11,default:22`.
+Leave `TELEGRAM_THREAD_ID` and `TELEGRAM_THREAD_ID_PARAMETER` unset because a direct ID wins.

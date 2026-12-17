@@ -80,6 +80,7 @@ export const createHandler = ({
         const sha = sourceVars.CommitId;
         await sendNotice(send, {
             status, organization: trim(vars.RELEASE_ORGANIZATION) || organizationTag || organization, project: projectTag || repositoryName, environment, releaseType,
+            tags: tagValue(tags, trim(vars.NOTIFICATION_TAGS_TAG) || "NotificationTags")?.split(/\s+/),
             version: actions.map((action) => action.output?.outputVariables?.META_VERSION).find(Boolean),
             branch: sourceVars.BranchName,
             commit: { sha, message: sourceVars.CommitMessage, author: sourceVars.AuthorDisplayName, url: github && sha ? `${repositoryUrl}/commit/${sha}` : undefined },
