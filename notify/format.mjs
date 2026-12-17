@@ -1,6 +1,7 @@
 import { toHashtag } from "./hashtag.mjs";
-export { toHashtag };
 import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
+
+export { toHashtag };
 
 /**
  * What a CI source reports about a deploy. Raw values only; HTML is rendered by `buildPayload`.

@@ -1,3 +1,4 @@
+// Shared by config and format to avoid a circular import.
 // One hashtag per name: other characters (`-`, `/`, `.`, spaces) become `_`; null when empty or all digits.
 export const toHashtag = (value) => {
     const tag = String(value || "").normalize("NFC").replace(/^#+/, "").toLowerCase()

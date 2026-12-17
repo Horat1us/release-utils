@@ -64,7 +64,5 @@ Exhausted transient delivery errors produce a warning and return. The handler do
 
 ## Routing by resource tag
 
-Set the resource tag `NotificationTags` to whitespace-separated names such as `database migration`.
-Use `NOTIFICATION_TAGS_TAG` to rename the key. These names become hashtags and can select a
-[forum topic](telegram-notify.md#forum-topics) through `TELEGRAM_THREAD_MAP=tag.database:11,default:22`.
-Leave `TELEGRAM_THREAD_ID` and `TELEGRAM_THREAD_ID_PARAMETER` unset because a direct ID wins.
+Use the [same tag routing settings as CodePipeline](aws-codepipeline-notify.md#routing-by-resource-tag).
+Leave `TELEGRAM_THREAD_ID` and its parameter alternative unset because an explicit topic wins.
