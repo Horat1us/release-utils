@@ -36,6 +36,7 @@ All defaults below use `${VAR-default}` expansion (applied when the variable is 
 | `DOCKER_SKIP_IF_EXISTS` | *(unset)* | `1`: when the registry already has `<DOCKER_IMAGE>`, skip the build and every push and still write `imagedefinitions.json` |
 | `CONTAINER_NAME` | `app` | Container `name` written to `imagedefinitions.json` |
 | `DOCKER_LOGIN`, `DOCKER_PASSWORD` | *(unset)* | When both are non-empty, runs `docker login --username "$DOCKER_LOGIN" --password-stdin` (Docker Hub) before the build; the password goes through stdin only |
+| `DOCKER_BUILD_SECRETS` | *(unset)* | Whitespace-separated environment variable names passed to BuildKit as `--secret id=NAME,env=NAME`. Required only when building. |
 | `DOCKER_BUILD_ARGS` | *(unset)* | Whitespace-separated list of variable names forwarded to `docker build` as `--build-arg <NAME>` |
 | `CODEBUILD_BUILD_ID` | *(unset)* | When non-empty, enables AWS CodeBuild / Amazon ECR mode |
 | `AWS_DEFAULT_REGION` | `eu-central-1` | AWS region for ECR registry URI and `aws ecr get-login-password` (CodeBuild mode only) |
@@ -47,7 +48,7 @@ All defaults below use `${VAR-default}` expansion (applied when the variable is 
 - **Registry auto-detection:**
   - **CodeBuild (`CODEBUILD_BUILD_ID` non-empty):** Resolves the AWS account ID via `aws sts get-caller-identity`, sets the registry to `<account>.dkr.ecr.<region>.amazonaws.com`, authenticates Docker with `aws ecr get-login-password | docker login --username AWS --password-stdin`, and defaults `IMAGE_TAG` to `CODEBUILD_BUILD_NUMBER` (or `latest`).
   - **Non-CodeBuild:** Sets the registry to `docker.io` (requires a Docker login for `docker push`: an existing one, or `DOCKER_LOGIN` / `DOCKER_PASSWORD`) and defaults `IMAGE_TAG` to `.version` from `./package.json`.
-- **Safe `DOCKER_BUILD_ARGS` forwarding:** Each name in `DOCKER_BUILD_ARGS` is exported if set in the shell (including script-computed variables like `IMAGE_TAG`) and passed as `--build-arg "$ARG"` without `=value`. Docker reads the value from the process environment, keeping secret values out of CLI arguments and build logs.
+- Use `DOCKER_BUILD_ARGS` for public values such as `IMAGE_TAG`. Build arguments can appear in image history or provenance. Use `DOCKER_BUILD_SECRETS` for credentials.
 - **Existing images:** `DOCKER_SKIP_IF_EXISTS=1` and `--check-only` run `docker manifest inspect <DOCKER_IMAGE>` after logging in. Any failure of that command counts as "not found", an authentication or network error included, so the worst case is a rebuild. The check only helps when the tag names the content: with the default CodeBuild tag (the build number) every build has a new tag, so set `IMAGE_TAG` or `IMAGE_TAG_SOURCE`.
 - **Commit tags:** with `IMAGE_TAG_GIT_SHA=1` and no explicit `IMAGE_TAG`, the script runs `git rev-parse HEAD` in the current directory once, before any `aws` or `docker` call, so a detached `HEAD` works. Without a commit (no repository, or a source without `.git`, such as some CodePipeline artifacts) it exits `1` and touches no registry. The tag is `<generated tag>-<sha>`, or the SHA alone when there is no generated tag. The check of `--check-only` and `DOCKER_SKIP_IF_EXISTS`, the build, the push, `imagedefinitions.json` and a forwarded `IMAGE_TAG` build arg all use that tag; `:latest` stays `:latest`. Two commits with one version then get two images, and a retry of the same commit reuses its own. Files such as `meta.json` are not changed.
 - **`:latest`:** a skipped build leaves `:latest` where it was. A repository with tag immutability (Amazon ECR) rejects the second push of `:latest`, so use `DOCKER_PUSH_LATEST=1` only with mutable tags. When `IMAGE_TAG` is `latest`, it is pushed once.
@@ -80,10 +81,24 @@ docker-build --check-only || composer install --no-dev
 docker-build
 ```
 
-Forwarding secret and computed build args without exposing values in CLI arguments:
+## Build secrets
+
+Supply `NPM_TOKEN` through the CI secret store. Keep credential files out of the build context with `.dockerignore`. The Docker CLI reads each secret from its environment. The build receives the token only during instructions that mount it.
 
 ```bash
-NPM_TOKEN=secret-token \
-DOCKER_BUILD_ARGS="NPM_TOKEN IMAGE_TAG" \
-  docker-build
+DOCKER_BUILD_SECRETS=NPM_TOKEN DOCKER_BUILD_ARGS=IMAGE_TAG docker-build
 ```
+
+With a checked-in npm configuration containing the literal placeholder `${NPM_TOKEN}`, use [BuildKit secret mounts](https://docs.docker.com/build/building/secrets/) in each stage that installs private packages. The `env` mount option requires Dockerfile frontend 1.10 or later.
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM node:22-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN --mount=type=bind,source=npmrc,target=/app/.npmrc \
+    --mount=type=secret,id=NPM_TOKEN,env=NPM_TOKEN,required=true \
+    npm ci --no-audit
+```
+
+Use only trusted build instructions and install scripts. A process with access to the mount can still print or save its value. Missing or empty secrets, invalid names and names also listed in `DOCKER_BUILD_ARGS` fail before the build. Image checks and reuse skip secret resolution. A credential change alone does not invalidate cached layers.

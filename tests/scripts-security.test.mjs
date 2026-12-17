@@ -258,6 +258,7 @@ if [ "$1" = "sts" ]; then echo 123456789012; else echo ecr-token; fi
         return {
             status: result.status,
             stderr: result.stderr,
+            stdout: result.stdout,
             dockerCalls: fs.existsSync(dockerLog) ? fs.readFileSync(dockerLog, "utf8").trim().split("\n") : [],
             imageUri: fs.existsSync(definitionsFile) ? JSON.parse(fs.readFileSync(definitionsFile, "utf8"))[0].imageUri : undefined,
         };
@@ -265,6 +266,46 @@ if [ "$1" = "sts" ]; then echo 123456789012; else echo ecr-token; fi
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 }
+
+test("docker-build passes named secrets to BuildKit alongside public arguments", () => {
+    const run = runDockerBuild({ env: {
+        IMAGE_TAG: "test",
+        DOCKER_BUILD_ARGS: "IMAGE_TAG",
+        DOCKER_BUILD_SECRETS: "NPM_TOKEN\nOTHER_TOKEN",
+        NPM_TOKEN: "private-marker-1",
+        OTHER_TOKEN: "private-marker-2",
+    } });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.dockerCalls[0], /--secret id=NPM_TOKEN,env=NPM_TOKEN --secret id=OTHER_TOKEN,env=OTHER_TOKEN --build-arg IMAGE_TAG /);
+    assert.doesNotMatch(JSON.stringify(run), /private-marker/);
+});
+
+test("docker-build rejects malformed, missing, empty and conflicting secrets before building", () => {
+    for (const options of [
+        { DOCKER_BUILD_SECRETS: "TOKEN,src=file" },
+        { DOCKER_BUILD_SECRETS: "*" },
+        { DOCKER_BUILD_SECRETS: "MISSING" },
+        { TOKEN: "" },
+        { DOCKER_BUILD_ARGS: "FLAG TOKEN" },
+    ]) {
+        const run = runDockerBuild({ env: {
+            IMAGE_TAG: "test", DOCKER_BUILD_SECRETS: "TOKEN", TOKEN: "private-marker", ...options,
+        } });
+        assert.equal(run.status, 1);
+        assert.deepEqual(run.dockerCalls, []);
+        assert.doesNotMatch(JSON.stringify(run), /private-marker/);
+    }
+});
+
+test("docker-build needs no build secrets to inspect or reuse a published image", () => {
+    const env = { IMAGE_TAG: "test", DOCKER_BUILD_SECRETS: "TOKEN", DOCKER_SKIP_IF_EXISTS: "1" };
+    for (const args of [[], ["--check-only"]]) {
+        const run = runDockerBuild({ env, args, imageExists: true });
+        assert.equal(run.status, 0, run.stderr);
+        assert.deepEqual(run.dockerCalls, ["manifest inspect docker.io/app:test"]);
+        assert.equal(run.imageUri, args.length ? undefined : "docker.io/app:test");
+    }
+});
 
 test("docker-build takes the name and version from meta.json when there is no package.json", () => {
     const run = runDockerBuild({ files: { "meta.json": { name: "example-api", version: "2.0.0" } } });
