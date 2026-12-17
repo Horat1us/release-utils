@@ -22,11 +22,13 @@ const SILENT_ALIASES = { 'false': 'never', '0': 'never', 'true': 'always', '1': 
 export const NON_PRODUCTION = ['dev', 'test', 'staging'];
 const URL_STYLES = ['link', 'button'];
 // Accepted `--status` / `RELEASE_STATUS` values (case-insensitive) and the status each one means. `skipped` sends nothing.
+export const STATUSES = ["success", "failed", "cancelled", "superseded", "waiting"];
 const STATUS_VALUES = {
     success: 'success', succeeded: 'success',
     failed: 'failed', failure: 'failed',
     cancelled: 'cancelled', canceled: 'cancelled',
     superseded: 'superseded',
+    waiting: 'waiting',
     skipped: 'skipped',
 };
 
@@ -90,6 +92,12 @@ export const parseArguments = (argv = process.argv) => {
         }
         if (arg.startsWith('--commit=')) {
             parsed.commit = arg.slice('--commit='.length);
+        }
+        if (arg.startsWith('--step=')) {
+            parsed.step = arg.slice('--step='.length);
+        }
+        if (arg.startsWith('--note=')) {
+            parsed.note = arg.slice('--note='.length);
         }
         if (arg.startsWith('--actor=')) {
             parsed.actor = arg.slice('--actor='.length);
@@ -164,6 +172,7 @@ export const parseThreadMap = (value) => {
         seen.add(key);
         const id = parseThreadId(rawId, `TELEGRAM_THREAD_MAP entry for "${key}"`);
         if (key.startsWith('tag.') || key === 'default' || Object.hasOwn(ENVIRONMENTS, key)
+            || (key.startsWith('status.') && STATUSES.includes(key.slice(7)))
             || (key.startsWith('type.') && Object.hasOwn(RELEASE_TYPES, key.slice(5)))) {
             topics.set(key, id);
         } else {
@@ -272,5 +281,7 @@ export const resolveReleaseConfig = (args, env, variables = {}) => {
     const organization = variables.RELEASE_ORGANIZATION || args.organization || env.RELEASE_ORGANIZATION;
     const project = variables.RELEASE_PROJECT || args.project || env.RELEASE_PROJECT;
     const actor = variables.RELEASE_ACTOR || args.actor || env.RELEASE_ACTOR;
-    return { releaseType, environment, releaseUrl, status, tags, organization, project, actor };
+    const step = variables.RELEASE_STEP || args.step || env.RELEASE_STEP;
+    const note = variables.RELEASE_NOTE || args.note || env.RELEASE_NOTE;
+    return { releaseType, environment, releaseUrl, status, tags, organization, project, actor, step, note };
 };

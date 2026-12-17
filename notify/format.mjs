@@ -6,7 +6,7 @@ export { toHashtag };
 /**
  * What a CI source reports about a deploy. Raw values only; HTML is rendered by `buildPayload`.
  * @typedef {Object} DeployContext
- * @property {'success'|'failed'|'cancelled'|'superseded'} status
+ * @property {'success'|'failed'|'cancelled'|'superseded'|'waiting'} status
  * @property {string} [organization]
  * @property {string} [project]
  * @property {string} [version] META_VERSION only
@@ -21,11 +21,11 @@ export { toHashtag };
  * @property {string} [repoUrl]
  * @property {{ provider?: string, label: string, url: string, number?: string, durationMs?: number }} [run]
  *   The CI run, the first item of the CI line; without a `url` there is no item.
- * @property {string} [failedStep] Where a failed run stopped; shown only when `status` is `failed`.
+ * @property {string} [failedStep] Alias for step.
  */
 
 // The header emoji of each status; the hashtag is the status name.
-const STATUS_EMOJI = { success: "✅", failed: "🛑", cancelled: "⏹️", superseded: "⏭️" };
+const STATUS_EMOJI = { success: "✅", failed: "🛑", cancelled: "⏹️", superseded: "⏭️", waiting: "✋" };
 
 const COMMIT_SHA_IN_URL = /\/commit\/([0-9a-f]{7,40})/i;
 
@@ -54,10 +54,11 @@ const formatDuration = (ms) => {
         : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m`;
 };
 
-// Telegram `disable_notification`: the message arrives without sound. Failures stay loud unless `always`;
+// Telegram `disable_notification`: the message arrives without sound. Failures and waiting notices stay loud unless `always`;
 // cancelled and superseded runs follow the success rules.
 const isSilent = (mode, status, environment) => mode === 'always'
-    || (status !== 'failed' && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
+    || (status !== 'failed' && status !== 'waiting'
+        && (mode === 'on-success' || (mode === 'non-prod' && NON_PRODUCTION.includes(environment))));
 
 function classificationLines(identity, classification) {
     const seen = new Set();
@@ -79,13 +80,14 @@ function classificationLines(identity, classification) {
  * @param {DeployContext} context
  * @param {{ chatId?: string, silentMode: string, releaseType?: string, environment?: string,
  *   threadId?: number, threadMap?: Map<string, number>,
- *   releaseUrl?: { url: string, style: string }, tags: string, organization?: string, project?: string, actor?: string }} config
+ *   releaseUrl?: { url: string, style: string }, tags: string, organization?: string, project?: string, actor?: string,
+ *   step?: string, note?: string }} config
  */
 export function buildPayload(context, config) {
-    const { releaseType, environment, releaseUrl, tags = "", actor } = config;
+    const { releaseType, environment, releaseUrl, tags = "", actor, step = context.failedStep, note } = config;
     let {
         status, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
-        headCommit, prevCommit, repoUrl, run, failedStep,
+        headCommit, prevCommit, repoUrl, run,
     } = context;
 
     project = config.project || project;
@@ -140,13 +142,15 @@ export function buildPayload(context, config) {
 
     const message = [
         header,
-        status === "failed" && failedStep && `Failed at <b>${escapeHtml(String(failedStep))}</b>`,
+        status === "failed" && step && `Failed at <b>${escapeHtml(String(step))}</b>`,
+        status === "waiting" && step && `Waiting at <b>${escapeHtml(String(step))}</b>`,
+        note && `<blockquote>${escapeHtml(note)}</blockquote>`,
         shortenedText && `<blockquote expandable>${escapeHtml(shortenedText)}</blockquote>`,
         commitLine.join(" · "),
         hashtags,
         ciLine.join(" · "),
     ].filter(Boolean).join("\n\n");
-    return telegramPayload(message, status, config);
+    return telegramPayload(message, status, config, resolveThread(config, status));
 }
 
 const ALARM_EMOJI = { alarm: "🔴", ok: "🟢", insufficient_data: "⚪" };
@@ -159,7 +163,7 @@ export function buildAlarmPayload({ name, state, previousState, organization, pr
     const hashtags = classificationLines([organization, project], [label, environment, region, ...tags.split(/[\s,]+/)]);
     const link = releaseUrl?.style === "link" && '<a href="' + escapeHtml(releaseUrl.url) + '">Open ↗</a>';
     const message = [header, hashtags, link].filter(Boolean).join("\n\n");
-    const payload = telegramPayload(message, state === "alarm" ? "failed" : "success", config);
+    const payload = telegramPayload(message, state === "alarm" ? "failed" : "success", config, resolveThread(config));
     const target = replyTo?.find(({ chatId, threadId }) =>
         String(chatId) === payload.chat_id && String(threadId ?? "") === String(payload.message_thread_id ?? ""));
     if (target) {
@@ -168,7 +172,7 @@ export function buildAlarmPayload({ name, state, previousState, organization, pr
     return payload;
 }
 
-function resolveThread({ threadId, threadMap, tags = "", releaseType, environment }) {
+function resolveThread({ threadId, threadMap, tags = "", releaseType, environment }, status) {
     if (threadId !== undefined || !threadMap) {
         return threadId;
     }
@@ -178,17 +182,20 @@ function resolveThread({ threadId, threadMap, tags = "", releaseType, environmen
             return id;
         }
     }
+    if (status && threadMap.has('status.' + status)) {
+        return threadMap.get('status.' + status);
+    }
     return threadMap.get('type.' + releaseType) ?? threadMap.get(environment) ?? threadMap.get('default');
 }
 
-function telegramPayload(message, status, config) {
+function telegramPayload(message, status, config, threadId) {
     const { chatId, silentMode, environment, releaseUrl } = config;
     const replyMarkup = releaseUrl?.style === 'button'
         ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
         : undefined;
     return {
         "chat_id": chatId,
-        "message_thread_id": resolveThread(config),
+        "message_thread_id": threadId,
         "parse_mode": "HTML",
         "text": message,
         "link_preview_options": { "is_disabled": true },
