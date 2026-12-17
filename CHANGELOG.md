@@ -4,6 +4,10 @@
 
 ### Added
 - [`sendAlarmNotice`](docs/telegram-notify.md#alarm-notices) sends Telegram alarm state changes and distinguishes recovery from an initial OK ([#137](https://github.com/horat1us-oss/release-utils/issues/137)).
+- [`notify/aws-cloudwatch`](docs/aws-cloudwatch-notify.md) handles CloudWatch alarm state changes in Lambda and sends Telegram notices ([#138](https://github.com/horat1us-oss/release-utils/issues/138)).
+
+### Fixed
+- `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.
 
 ## [7.1.0] - 2026-12-17
 

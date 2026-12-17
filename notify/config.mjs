@@ -127,7 +127,7 @@ export const checkReleaseType = (releaseType) => {
 };
 
 export const checkEnvironment = (environment) => {
-    if (!(environment in ENVIRONMENTS)) {
+    if (!Object.hasOwn(ENVIRONMENTS, environment)) {
         throw new Error(`Error: Invalid environment "${environment}". Valid environments: ${Object.keys(ENVIRONMENTS).join(', ')}`);
     }
 };

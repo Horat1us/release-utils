@@ -1,63 +1,19 @@
+import { createTelegramOptions, lazyClient, sendNotice, trim } from "./aws-settings.mjs";
 import { sendDeployNotice } from "./api.mjs";
-import { checkEnvironment, checkReleaseType, parseThreadId, parseThreadMap } from "./config.mjs";
+import { checkEnvironment, checkReleaseType } from "./config.mjs";
 
 const STATUSES = { SUCCEEDED: "success", FAILED: "failed", CANCELED: "cancelled", STOPPED: "cancelled", SUPERSEDED: "superseded" };
-const SETTINGS = ["TELEGRAM_BOT_API_KEY", "TELEGRAM_CHAT_ID", "TELEGRAM_THREAD_ID", "TELEGRAM_THREAD_MAP", "TELEGRAM_SILENT"];
-
-const trim = (value) => (typeof value === "string" ? value.trim() : "");
 const time = (value) => new Date(value).getTime();
-
-// An AWS call as `(operation, input) => output`; the SDK is imported on the first call only.
-const lazyClient = (load, clientName) => {
-    let loaded;
-    return async (operation, input) => {
-        loaded ??= load().then((sdk) => ({ sdk, client: new sdk[clientName]() }));
-        const { sdk, client } = await loaded;
-        return client.send(new sdk[`${operation}Command`](input));
-    };
-};
 
 // `createHandler` is internal: tests inject `codepipeline` and `ssm` (as `(operation, input) => output`),
 // `send` and `env`. The exported `handler` creates the real clients on first use and reads `process.env`.
 export const createHandler = ({
     codepipeline = lazyClient(() => import("@aws-sdk/client-codepipeline"), "CodePipelineClient"),
-    ssm = lazyClient(() => import("@aws-sdk/client-ssm"), "SSMClient"),
+    ssm,
     send = sendDeployNotice,
     env,
 } = {}) => {
-    const parameters = new Map();
-    // One Parameter Store read per name and container; a failed read is not cached.
-    const parameter = (name) => {
-        if (!parameters.has(name)) {
-            const read = ssm("GetParameter", { Name: name, WithDecryption: true }).then(({ Parameter }) => trim(Parameter?.Value));
-            read.catch(() => parameters.delete(name));
-            parameters.set(name, read);
-        }
-        return parameters.get(name);
-    };
-
-    // A setting from `<NAME>` or from the Parameter Store parameter named by `<NAME>_PARAMETER`; never both.
-    const setting = async (vars, name) => {
-        const [value, parameterName] = [trim(vars[name]), trim(vars[`${name}_PARAMETER`])];
-        if (value && parameterName) {
-            throw new Error(`Error: Set either ${name} or ${name}_PARAMETER, not both`);
-        }
-        return parameterName ? (await parameter(parameterName)) || undefined : value || undefined;
-    };
-
-    const telegramOptions = async (vars) => {
-        const [botApiKey, chatId, threadId, threadMap, silent] = await Promise.all(SETTINGS.map((name) => setting(vars, name)));
-        for (const [name, value] of [["TELEGRAM_BOT_API_KEY", botApiKey], ["TELEGRAM_CHAT_ID", chatId]]) {
-            if (!value) {
-                throw new Error(`Missing required setting ${name} or ${name}_PARAMETER`);
-            }
-        }
-        return {
-            botApiKey, chatId, silent,
-            threadId: threadId && parseThreadId(threadId, "TELEGRAM_THREAD_ID"),
-            threadMap: threadMap && Object.fromEntries(parseThreadMap(threadMap)),
-        };
-    };
+    const telegramOptions = createTelegramOptions(ssm);
 
     // Every action execution of one pipeline execution, following `nextToken`.
     const actionExecutions = async (pipelineName, pipelineExecutionId) => {
@@ -133,18 +89,6 @@ export const createHandler = ({
             failedStep: failed && `${failed.stageName} / ${failed.actionName}`,
         }, { telegram });
     };
-};
-
-// A transient Telegram failure is logged and not thrown; the redacted message never holds the bot key.
-const sendNotice = async (send, deployment, options) => {
-    try {
-        await send(deployment, options);
-    } catch (error) {
-        if (error?.transient !== true) {
-            throw error;
-        }
-        console.warn(`Telegram notice not delivered: ${error.message}`);
-    }
 };
 
 /** AWS Lambda handler for CodePipeline "Pipeline Execution State Change" events (Node.js 22+). */
