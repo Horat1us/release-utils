@@ -272,6 +272,9 @@ test("docker-build takes the name and version from meta.json when there is no pa
     assert.equal(run.status, 0, `stderr: ${run.stderr}`);
     assert.equal(run.imageUri, "docker.io/exampleapi:2.0.0");
     assert.deepEqual(run.dockerCalls.map((call) => call.split(" ")[0]), ["build", "push"]);
+
+    const versionOnly = runDockerBuild({ files: { "meta.json": { version: "2.0.0" } } });
+    assert.equal(versionOnly.imageUri, "docker.io/app:2.0.0");
 });
 
 test("docker-build prefers package.json, and IMAGE_TAG_SOURCE picks the tag file in CodeBuild", () => {

@@ -8,7 +8,7 @@ for ARG in "$@"; do
 done
 set -- "${POSITIONAL[@]}"
 
-IMAGE_REPOSITORY=${IMAGE_REPOSITORY-$( (jq '.name' package.json 2>/dev/null || jq '.name' meta.json 2>/dev/null || basename "$(pwd)") | sed 's/[^a-z\/]//g')}
+IMAGE_REPOSITORY=${IMAGE_REPOSITORY-$( (jq '.name' package.json 2>/dev/null || jq -e '.name // empty' meta.json 2>/dev/null || basename "$(pwd)") | sed 's/[^a-z\/]//g')}
 CONTAINER_NAME=${CONTAINER_NAME-"app"}
 
 # Parse arguments
@@ -44,7 +44,7 @@ if [[ -n $CODEBUILD_BUILD_ID ]]; then
     IMAGE_TAG=${IMAGE_TAG-${CODEBUILD_BUILD_NUMBER-latest}}
 else
     DOCKER_REGISTRY=docker.io
-    IMAGE_TAG=${IMAGE_TAG-$(jq -r '.version' ./package.json 2>/dev/null || jq -r '.version' ./meta.json 2>/dev/null)}
+    IMAGE_TAG=${IMAGE_TAG-$(jq -r '.version' ./package.json 2>/dev/null || jq -er '.version // empty' ./meta.json 2>/dev/null)}
 fi;
 
 set -e;
