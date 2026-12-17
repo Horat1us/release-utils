@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `aws-ecs-run-task` (`aws/ecs/run-task.mjs`) runs a new image as a one-off ECS task, such as database migrations before `aws-ecs-deploy`. It registers a task definition revision with the same image options as `aws-ecs-deploy`, runs it with the command after `--`, optionally with the network of a service (`--network-from-service`), waits for it to stop and exits with the container's exit code. A task that does not start, or stops without an exit code, prints the reason and exits `1`; after `--timeout` (default 15 minutes) it exits `124` and leaves the task running. `--logs` prints the container's log events while it runs. See [the guide](docs/aws-ecs-run-task.md) (#103).
+
 ## [7.0.0] - 2026-12-17
 
 ### Breaking Changes

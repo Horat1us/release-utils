@@ -39,7 +39,7 @@ test("the aws-codepipeline entry point exports handler without the AWS SDK insta
     assert.ok(result.stdout.trim().split(",").includes("handler"), result.stdout);
 });
 
-for (const internal of ["notify/config.mjs", "notify/deliver.mjs", "utils/redact.mjs", "utils/http.mjs", "release.mjs"]) {
+for (const internal of ["notify/config.mjs", "notify/deliver.mjs", "utils/redact.mjs", "utils/http.mjs", "aws/ecs/task-definition.mjs", "release.mjs"]) {
     test(`${internal} cannot be imported through the package name`, () => {
         const result = importFromApp(`${PACKAGE}/${internal}`);
         assert.notEqual(result.status, 0);
@@ -60,6 +60,7 @@ fs.writeFileSync(path.join(stubs, "docker"), "#!/bin/sh\necho \"docker $*\"\n", 
 const binCases = [
     { bin: "release", args: ["bad"], status: 1, stderr: /Invalid Release Type/ },
     { bin: "aws-ecs-deploy", args: ["--help"], status: 0, stdout: /Usage: aws-ecs-deploy/ },
+    { bin: "aws-ecs-run-task", args: ["--help"], status: 0, stdout: /Usage: aws-ecs-run-task/ },
     { bin: "codebuild-export-git-env", args: [], status: 0, stdout: /^\{/ },
     { bin: "docker-build", args: [], status: 0, stdout: /Building docker\.io\// },
     { bin: "export-json-env", args: ["--help"], status: 0, stdout: /Usage: export-json-env/ },
