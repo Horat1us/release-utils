@@ -52,10 +52,10 @@ META_VERSION<<ghadelimiter_1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed
 ghadelimiter_1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed
 ```
 
-**`stdout`** prints one POSIX shell line per variable, single-quoted so that newlines, `$`, backticks and quotes stay literal (a `'` is written as `'\''`). Load it with `eval`:
+**`stdout`** prints one POSIX shell line per variable, single-quoted so that newlines, `$`, backticks and quotes stay literal (a `'` is written as `'\''`). Load it with `eval` after the command succeeds, since `eval "$(export-json-env)"` exits `0` even when the command fails:
 
 ```bash
-eval "$(export-json-env)"
+vars="$(export-json-env)" && eval "$vars"
 echo "$META_VERSION"
 ```
 
