@@ -1,4 +1,4 @@
-import { sendDeployNoticeWith } from "./deliver.mjs";
+import { sendAlarmNoticeWith, sendDeployNoticeWith } from "./deliver.mjs";
 
 /**
  * Sends one deploy notice to Telegram from explicit values. Reads no environment and no files.
@@ -23,3 +23,14 @@ import { sendDeployNoticeWith } from "./deliver.mjs";
  * @returns {Promise<object>} The Telegram message, or `{ dryRun: true, payload }` under `dryRun`.
  */
 export const sendDeployNotice = (deployment, options) => sendDeployNoticeWith(deployment, options);
+
+/** @typedef {'alarm'|'ok'|'insufficient_data'} AlarmState */
+
+/**
+ * Send an alarm from explicit values with the same delivery options as sendDeployNotice.
+ * @param {{ name: string, state: AlarmState, previousState?: AlarmState,
+ *   organization?: string, project?: string, environment?: string, region?: string,
+ *   tags?: string[], alarmUrl?: { url: string, style?: 'link'|'button' } }} alarm
+ * @param {Parameters<typeof sendDeployNotice>[1]} options
+ */
+export const sendAlarmNotice = (alarm, options) => sendAlarmNoticeWith(alarm, options);

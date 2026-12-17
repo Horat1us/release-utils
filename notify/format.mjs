@@ -86,7 +86,7 @@ function classificationLines(identity, classification) {
  *   releaseUrl?: { url: string, style: string }, tags: string, organization?: string, project?: string, actor?: string }} config
  */
 export function buildPayload(context, config) {
-    const { chatId, silentMode, releaseType, environment, releaseUrl, tags = "", actor } = config;
+    const { releaseType, environment, releaseUrl, tags = "", actor } = config;
     let {
         status, project, version, tag, branch, commitUrl: url, author, commitMessage, shortCommit,
         headCommit, prevCommit, repoUrl, run, failedStep,
@@ -150,13 +150,27 @@ export function buildPayload(context, config) {
         hashtags,
         ciLine.join(" · "),
     ].filter(Boolean).join("\n\n");
+    return telegramPayload(message, status, config);
+}
+
+const ALARM_EMOJI = { alarm: "🔴", ok: "🟢", insufficient_data: "⚪" };
+
+export function buildAlarmPayload({ name, state, previousState, organization, project, region }, config) {
+    const { environment, releaseUrl, tags } = config;
+    const label = state === "ok" && previousState === "alarm" ? "resolved" : state;
+    const title = project ? '<b>' + escapeHtml(project) + '</b> · ' : "";
+    const header = ALARM_EMOJI[state] + (ENVIRONMENTS[environment]?.emoji || "") + " " + title + escapeHtml(name.trim());
+    const hashtags = classificationLines([organization, project], [label, environment, region, ...tags.split(/[\s,]+/)]);
+    const link = releaseUrl?.style === "link" && '<a href="' + escapeHtml(releaseUrl.url) + '">Open ↗</a>';
+    const message = [header, hashtags, link].filter(Boolean).join("\n\n");
+    return telegramPayload(message, state === "alarm" ? "failed" : "success", config);
+}
+
+function telegramPayload(message, status, { chatId, silentMode, releaseType, environment, releaseUrl, threadId, threadMap }) {
     const replyMarkup = releaseUrl?.style === 'button'
         ? { "inline_keyboard": [[{ "text": "Open ↗", "url": releaseUrl.url }]] }
         : undefined;
-    const threadId = config.threadId
-        ?? config.threadMap?.get(`type.${releaseType}`)
-        ?? config.threadMap?.get(environment)
-        ?? config.threadMap?.get('default');
+    threadId ??= threadMap?.get(`type.${releaseType}`) ?? threadMap?.get(environment) ?? threadMap?.get('default');
     return {
         "chat_id": chatId,
         "message_thread_id": threadId,

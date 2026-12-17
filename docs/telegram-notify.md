@@ -46,6 +46,28 @@ Only `status` is required. `telegram.botApiKey` and `telegram.chatId` are requir
 
 The promise resolves with the Telegram message, or with `{ dryRun: true, payload }` under `dryRun`, which also prints the payload like the flag does. When Telegram stays unreachable after the retries, it rejects with an error whose `transient` is `true`, so the caller decides whether that matters; the command exits `0` on the same failure.
 
+### Alarm notices
+
+Pass explicit values, including the same Telegram options or dry run flag as a deployment.
+
+~~~js
+import { sendAlarmNotice } from "@horat1us/release-utils/notify";
+
+await sendAlarmNotice({
+    name: "High latency", state: "alarm", previousState: "ok",
+    organization: "example", project: "example-api", environment: "production",
+    region: "us-west-2", tags: ["latency"], alarmUrl: { url, style: "button" },
+}, { telegram: { botApiKey, chatId } });
+~~~
+
+Only a nonblank name and state are required. Both state fields accept 🔴 `alarm`,
+🟢 `ok` and ⚪ `insufficient_data`. An OK after an alarm gets `#resolved`, other OKs get `#ok`.
+Use an HTTP(S) URL with style `link` (default) or `button`. Alarms follow failure sound settings,
+other states follow success settings. Without an explicit thread ID the environment and default
+topics are shared with deployments. Release type keys apply only to deployments.
+
+### Deployment sources
+
 To notify from the outcome of an AWS CodePipeline execution, use the Lambda handler [`@horat1us/release-utils/notify/aws-codepipeline`](aws-codepipeline-notify.md), which builds the deployment from the execution and calls this API.
 
 ## Modes
