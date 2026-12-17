@@ -40,20 +40,41 @@ export const createHandler = ({
 
     return async (event) => {
         const vars = env ?? process.env;
-        const { pipeline, "execution-id": executionId, state } = event?.detail ?? {};
-        const status = STATUSES[state];
+        const detail = event?.detail ?? {};
+        const { pipeline, "execution-id": executionId, state, type } = detail;
+        const eventType = event?.["detail-type"] ?? "CodePipeline Pipeline Execution State Change";
+        const waiting = eventType === "CodePipeline Action Execution State Change";
+        if (!waiting && eventType !== "CodePipeline Pipeline Execution State Change") {
+            return;
+        }
+        if (waiting && (type?.category !== "Approval" || type.provider !== "Manual" || state !== "STARTED")) {
+            return;
+        }
+        const status = waiting ? "waiting" : STATUSES[state];
         if (!status) {
             console.log(`Ignoring CodePipeline execution state ${state}`);
             return;
         }
         const { region, account } = event;
-        const telegram = await telegramOptions(vars);
+        const telegram = await telegramOptions(vars, waiting);
 
         const [actions, executions, { tags = [] }] = await Promise.all([
             actionExecutions(pipeline, executionId),
             codepipeline("ListPipelineExecutions", { pipelineName: pipeline }),
             codepipeline("ListTagsForResource", { resourceArn: `arn:aws:codepipeline:${region}:${account}:${pipeline}` }),
         ]);
+        let approval;
+        if (waiting) {
+            const action = actions.find((item) => item.actionExecutionId === detail["action-execution-id"]);
+            if (action && action.status !== "InProgress") {
+                return;
+            }
+            const config = { ...action?.input?.configuration, ...action?.input?.resolvedConfiguration };
+            approval = {
+                step: `${detail.stage} / ${detail.action}`,
+                note: [config?.CustomData, config?.ExternalEntityLink].filter(Boolean).join("\n") || undefined,
+            };
+        }
         const environment = tagValue(tags, trim(vars.RELEASE_ENVIRONMENT_TAG) || "Environment", checkEnvironment);
         const releaseType = tagValue(tags, trim(vars.RELEASE_TYPE_TAG) || "ReleaseType", checkReleaseType);
         const projectTag = tagValue(tags, trim(vars.RELEASE_PROJECT_TAG) || "ReleaseProject");
@@ -87,10 +108,12 @@ export const createHandler = ({
             previousCommit: github ? previous?.sourceRevisions?.find((revision) => revision.actionName === source.actionName)?.revisionId : undefined,
             repositoryUrl,
             run: { provider: "AWS", label: "CodePipeline", url: consoleUrl, durationMs: current ? time(current.lastUpdateTime) - time(current.startTime) : undefined },
+            ...approval,
+            releaseUrl: waiting ? { url: consoleUrl, style: "button" } : undefined,
             failedStep: failed && `${failed.stageName} / ${failed.actionName}`,
         }, { telegram });
     };
 };
 
-/** AWS Lambda handler for CodePipeline "Pipeline Execution State Change" events (Node.js 22+). */
+/** AWS Lambda handler for CodePipeline outcomes and manual approvals (Node.js 22+). */
 export const handler = createHandler();
