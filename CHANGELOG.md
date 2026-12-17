@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.1.0] - 2026-12-17
+
+### Added
+- `docker-build` accepts a whitespace-separated list of environment variable names in `DOCKER_BUILD_SECRETS`. For example, `DOCKER_BUILD_SECRETS=NPM_TOKEN` lets a Dockerfile mount the token during dependency installation. Missing or empty secrets fail the build. Checking or reusing an existing image needs no build secrets. See [build secrets](docs/docker-build.md#build-secrets).
+
 ## [7.0.0] - 2026-12-17
 
 ### Breaking Changes
