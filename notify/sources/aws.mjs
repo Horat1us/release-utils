@@ -1,6 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 
+// A full SHA-1 commit hash; an all-zero hash names no commit.
+const isCommitSha = (value) => /^[0-9a-f]{40}$/i.test(value || "") && !/^0+$/.test(value);
+
 export const readVariables = async (cwd) => {
     const environment = await fs.promises.readFile(path.resolve(cwd, "./env.json"), "utf8");
 
@@ -26,7 +29,7 @@ export const readVariables = async (cwd) => {
 export function loadContext(variables, env, { now }) {
     const status = variables.CODEBUILD_BUILD_SUCCEEDING === "1" ? "success" : "failed";
     const project = env.REPO_NAME || (variables.CODEBUILD_PROJECT || "").split(":")[0];
-    let durationMs, repoUrl;
+    let durationMs, repoUrl, commitUrl;
 
     const commitId = variables.CODEBUILD_RESOLVED_SOURCE_VERSION;
     const repoOwner = env.REPO_OWNER;
@@ -46,13 +49,18 @@ export function loadContext(variables, env, { now }) {
     }
     if (repoOwner && repoName) {
         repoUrl = `https://github.com/${repoOwner}/${repoName}`;
+        // The build source first; the checkout's HEAD only when the source revision is not a SHA.
+        const linkCommit = [commitId, variables.CODEBUILD_GIT_COMMIT].find(isCommitSha);
+        if (linkCommit) {
+            commitUrl = `${repoUrl}/commit/${linkCommit}`;
+        }
     }
     const headCommit = commitId || variables.CODEBUILD_GIT_COMMIT;
     const prevCommit = variables.CODEBUILD_WEBHOOK_PREV_COMMIT;
 
     return {
         status, organization: repoOwner, project, version: variables.META_VERSION, tag, branch, author, commitMessage,
-        shortCommit, headCommit, prevCommit, repoUrl,
+        commitUrl, shortCommit, headCommit, prevCommit, repoUrl,
         // A link needs both the number and the URL.
         run: buildNumber && buildUrl ? { provider: "AWS", label: "CodeBuild", number: buildNumber, url: buildUrl, durationMs } : undefined,
     };
