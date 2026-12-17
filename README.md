@@ -37,6 +37,7 @@ npx --package @horat1us/release-utils <command>
 | Import | Provides |
 |---|---|
 | `@horat1us/release-utils/notify` | `sendDeployNotice(deployment, options)` and `sendAlarmNotice(alarm, options)`, see [docs/telegram-notify.md](docs/telegram-notify.md#api) |
+| `@horat1us/release-utils/notify/aws-cloudwatch` | `handler(event)` for CloudWatch alarm state changes. See [settings and EventBridge rule](docs/aws-cloudwatch-notify.md). |
 | `@horat1us/release-utils/notify/aws-codepipeline` | `handler(event)`, an AWS Lambda handler for CodePipeline execution events, see [docs/aws-codepipeline-notify.md](docs/aws-codepipeline-notify.md) |
 | `@horat1us/release-utils/package.json` | The package manifest |
 
