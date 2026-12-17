@@ -29,7 +29,8 @@ This filter sends alarms and recoveries while excluding initial OK and insuffici
 
 With a broader filter the handler also accepts `INSUFFICIENT_DATA` and any `OK`.
 Only an OK after ALARM gets `#resolved`. Unknown states and unrelated events are ignored.
-The Open button uses the event region and URL-encoded alarm name. No SNS wrapper is supported.
+The Open button uses the event region and URL-encoded alarm name in the standard AWS partition.
+Other partitions receive the notice without a button because their console domains differ. No SNS wrapper is supported.
 
 ## Settings and permissions
 

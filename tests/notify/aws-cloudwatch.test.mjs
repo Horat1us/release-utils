@@ -84,6 +84,24 @@ const cases = {
         assert.equal(calls.length, 2);
         assert.equal(notices.length, 2);
     },
+    async "other partition"() {
+        const { handler, notices } = setup({});
+        const resource = arn.replace("arn:aws:", "arn:aws-us-gov:").replace("us-west-2", "us-gov-west-1");
+        await handler({ ...event, region: "us-gov-west-1", resources: [resource] });
+        assert.equal(notices.length, 1);
+        assert.equal(notices[0].reply_markup, undefined);
+    },
+    async "invalid parameter values stay private"(t) {
+        const warn = t.mock.method(console, "warn", () => {});
+        for (const [setting, value] of [["TELEGRAM_SILENT", "private"], ["TELEGRAM_THREAD_MAP", "private:1 private:2"]]) {
+            const { handler } = setup({}, {
+                env: { ...env, [setting + "_PARAMETER"]: "name" },
+                ssm: async () => ({ Parameter: { Value: value } }),
+            });
+            await assert.rejects(handler(event), error => error.message.includes(setting) && !error.message.includes("private"));
+        }
+        assert.doesNotMatch(JSON.stringify(warn.mock.calls.map(call => call.arguments)), /private/);
+    },
     async "delivery errors"(t) {
         const warn = t.mock.method(console, "warn", () => {});
         const send = async () => { throw Object.assign(new Error(FAKE_BOT_TOKEN), { transient: true }); };

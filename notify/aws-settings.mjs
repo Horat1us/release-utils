@@ -1,4 +1,4 @@
-import { parseThreadId, parseThreadMap } from "./config.mjs";
+import { parseSilentMode, parseThreadId, parseThreadMap } from "./config.mjs";
 
 const SETTINGS = ["TELEGRAM_BOT_API_KEY", "TELEGRAM_CHAT_ID", "TELEGRAM_THREAD_ID", "TELEGRAM_THREAD_MAP", "TELEGRAM_SILENT"];
 
@@ -42,10 +42,20 @@ export const createTelegramOptions = (ssm = lazyClient(() => import("@aws-sdk/cl
                 throw new Error(`Missing required setting ${name} or ${name}_PARAMETER`);
             }
         }
+        // Lambda logs thrown errors, so never echo untrusted setting values.
+        const validate = (name, parse) => {
+            try {
+                return parse();
+            } catch {
+                throw new Error("Invalid setting " + name);
+            }
+        };
         return {
-            botApiKey, chatId, silent,
+            botApiKey, chatId,
+            silent: silent && validate("TELEGRAM_SILENT", () => parseSilentMode(silent)),
             threadId: threadId && parseThreadId(threadId, "TELEGRAM_THREAD_ID"),
-            threadMap: threadMap && Object.fromEntries(parseThreadMap(threadMap)),
+            threadMap: threadMap && validate("TELEGRAM_THREAD_MAP", () =>
+                Object.fromEntries(parseThreadMap(threadMap, { hideKeys: true }))),
         };
     };
 };

@@ -55,7 +55,7 @@ export const createHandler = ({
             organization: trim(vars.RELEASE_ORGANIZATION) || read("RELEASE_ORGANIZATION_TAG", "ReleaseOrganization"),
             project: read("RELEASE_PROJECT_TAG", "ReleaseProject"),
             environment, tags: read("NOTIFICATION_TAGS_TAG", "NotificationTags")?.split(/\s+/),
-            alarmUrl: { url, style: "button" },
+            alarmUrl: arn.startsWith("arn:aws:") ? { url, style: "button" } : undefined,
         }, { telegram });
     };
 };
