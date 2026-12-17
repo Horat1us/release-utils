@@ -1,14 +1,14 @@
 # Docker Build (`docker-build`)
 
-Builds and pushes a Docker image using the project's own `Dockerfile`, auto-detecting AWS CodeBuild (Amazon ECR) vs. Docker Hub, and writes `imagedefinitions.json`.
+Builds and pushes a Docker image using the project's own `Dockerfile`, auto-detecting AWS CodeBuild (Amazon ECR) vs. Docker Hub, and writes `imagedefinitions.json`. It can push a `:latest` tag too, skip an image the registry already has, or only check for it.
 
 ## Usage
 
 ```bash
-docker-build [directory] [dockerfile]
+docker-build [--check-only] [directory] [dockerfile]
 
 # Direct script path
-./docker/build.sh [directory] [dockerfile]
+./docker/build.sh [--check-only] [directory] [dockerfile]
 ```
 
 **Requirements:** `bash`, `docker`, `jq`, and `aws` CLI (when `CODEBUILD_BUILD_ID` is set).
@@ -20,14 +20,19 @@ docker-build [directory] [dockerfile]
 | `$1` | `directory` | `$(pwd)` | Docker build context directory |
 | `$2` | `dockerfile` | `<directory>/Dockerfile` | Path to the `Dockerfile` |
 
+`--check-only`, anywhere in the arguments, logs in and checks whether `<DOCKER_IMAGE>` is in the registry: exit `0` if it is, `1` if it is not. It builds, pushes and writes nothing.
+
 ## Environment Variables
 
 All defaults below use `${VAR-default}` expansion (applied when the variable is unset).
 
 | Variable | Default | Description |
 |---|---|---|
-| `IMAGE_REPOSITORY` | `package.json` `.name` or `basename $(pwd)`, stripped to `[a-z/]` (e.g. `@horat1us/release-utils` → `horatus/releaseutils`) | Image repository name; explicit values (e.g. `my-org/api`) are used as-is (only the computed default runs through `sed 's/[^a-z\/]//g'`, dropping `@`, digits, `-`, etc.) |
-| `IMAGE_TAG` | CodeBuild: `CODEBUILD_BUILD_NUMBER` (or `latest`)<br>Non-CodeBuild: `jq -r '.version' ./package.json` | Image tag |
+| `IMAGE_REPOSITORY` | `.name` of `./package.json`, else of `./meta.json`, else `basename $(pwd)`, stripped to `[a-z/]` (e.g. `@horat1us/release-utils` → `horatus/releaseutils`) | Image repository name; explicit values (e.g. `my-org/api`) are used as-is (only the computed default runs through `sed 's/[^a-z\/]//g'`, dropping `@`, digits, `-`, etc.) |
+| `IMAGE_TAG` | `IMAGE_TAG_SOURCE` when set, else:<br>CodeBuild: `CODEBUILD_BUILD_NUMBER` (or `latest`)<br>Non-CodeBuild: `.version` of `./package.json`, else of `./meta.json` | Image tag |
+| `IMAGE_TAG_SOURCE` | *(unset)* | `package.json` or `meta.json`: take `IMAGE_TAG` from that file's `.version`, in CodeBuild too. Exits `1` on any other value, or when the file or its `.version` is missing. An explicit `IMAGE_TAG` wins |
+| `DOCKER_PUSH_LATEST` | *(unset)* | `1`: after pushing `<DOCKER_IMAGE>`, also tag and push `<registry>/<IMAGE_REPOSITORY>:latest`. `imagedefinitions.json` keeps the versioned image |
+| `DOCKER_SKIP_IF_EXISTS` | *(unset)* | `1`: when the registry already has `<DOCKER_IMAGE>`, skip the build and every push and still write `imagedefinitions.json` |
 | `CONTAINER_NAME` | `app` | Container `name` written to `imagedefinitions.json` |
 | `DOCKER_LOGIN`, `DOCKER_PASSWORD` | *(unset)* | When both are non-empty, runs `docker login --username "$DOCKER_LOGIN" --password-stdin` (Docker Hub) before the build; the password goes through stdin only |
 | `DOCKER_BUILD_ARGS` | *(unset)* | Whitespace-separated list of variable names forwarded to `docker build` as `--build-arg <NAME>` |
@@ -42,6 +47,8 @@ All defaults below use `${VAR-default}` expansion (applied when the variable is 
   - **CodeBuild (`CODEBUILD_BUILD_ID` non-empty):** Resolves the AWS account ID via `aws sts get-caller-identity`, sets the registry to `<account>.dkr.ecr.<region>.amazonaws.com`, authenticates Docker with `aws ecr get-login-password | docker login --username AWS --password-stdin`, and defaults `IMAGE_TAG` to `CODEBUILD_BUILD_NUMBER` (or `latest`).
   - **Non-CodeBuild:** Sets the registry to `docker.io` (requires a Docker login for `docker push`: an existing one, or `DOCKER_LOGIN` / `DOCKER_PASSWORD`) and defaults `IMAGE_TAG` to `.version` from `./package.json`.
 - **Safe `DOCKER_BUILD_ARGS` forwarding:** Each name in `DOCKER_BUILD_ARGS` is exported if set in the shell (including script-computed variables like `IMAGE_TAG`) and passed as `--build-arg "$ARG"` without `=value`. Docker reads the value from the process environment, keeping secret values out of CLI arguments and build logs.
+- **Existing images:** `DOCKER_SKIP_IF_EXISTS=1` and `--check-only` run `docker manifest inspect <DOCKER_IMAGE>` after logging in. Any failure of that command counts as "not found", an authentication or network error included, so the worst case is a rebuild. The check only helps when the tag names the content: with the default CodeBuild tag (the build number) every build has a new tag, so set `IMAGE_TAG` or `IMAGE_TAG_SOURCE`.
+- **`:latest`:** a skipped build leaves `:latest` where it was. A repository with tag immutability (Amazon ECR) rejects the second push of `:latest`, so use `DOCKER_PUSH_LATEST=1` only with mutable tags. When `IMAGE_TAG` is `latest`, it is pushed once.
 - **`imagedefinitions.json` output:** Writes `./imagedefinitions.json` in the current working directory for [aws-ecs-deploy](aws-ecs-deploy.md) or AWS CodeDeploy:
   ```json
   [{"name":"<CONTAINER_NAME>","imageUri":"<DOCKER_IMAGE>"}]
@@ -61,6 +68,14 @@ Custom build context directory and `Dockerfile` path:
 ```bash
 IMAGE_REPOSITORY=my-org/api IMAGE_TAG=1.2.3 CONTAINER_NAME=api \
   docker-build ./services/api ./services/api/Dockerfile.prod
+```
+
+A CodeBuild project tagged from `meta.json` that installs dependencies only for a new version, pushes `:latest` and always leaves `imagedefinitions.json` for the deploy:
+
+```bash
+export IMAGE_TAG_SOURCE=meta.json DOCKER_SKIP_IF_EXISTS=1 DOCKER_PUSH_LATEST=1
+docker-build --check-only || composer install --no-dev
+docker-build
 ```
 
 Forwarding secret and computed build args without exposing values in CLI arguments:
