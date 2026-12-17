@@ -117,6 +117,9 @@ const retriedBuild = [
     action("Source", "Source", "Source", "Succeeded", at(1), sourceVariables()),
 ];
 
+// A run that fails at the source action has no source output variables.
+const sourceFailed = [action("Source", "Source", "Source", "Failed", at(1))];
+
 const FAILED_TEXT = [
     "🛑 <b>example-api</b> <code>main</code>",
     "Failed at <b>Build / Build</b>",
@@ -176,6 +179,37 @@ const textCases = [
     {
         name: "RELEASE_ORGANIZATION overrides the organization hashtag",
         events: [event("SUCCEEDED")], env: { ...ENV, RELEASE_ORGANIZATION: "example-group" },
+        expected: SUCCESS_TEXT.replace("#example_org ·", "#example_group ·"),
+    },
+    {
+        name: "a ReleaseOrganization tag names the organization when the source action has no output",
+        events: [event("FAILED")], aws: fakes({ actionPages: [sourceFailed], tags: [...TAGS, { key: "ReleaseOrganization", value: "example-group" }, { key: "ReleaseProject", value: "example-api" }] }),
+        expected: [
+            "🛑 <b>example-api</b>",
+            "Failed at <b>Source / Source</b>",
+            "#example_group · #example_api\n#failed · #backend · #production",
+            `AWS <a href="${RUN_URL}">CodePipeline</a> (5m 2s)`,
+        ].join("\n\n"),
+    },
+    {
+        name: "a whitespace-only ReleaseOrganization tag falls back to the repository owner",
+        events: [event("SUCCEEDED")], aws: fakes({ tags: [...TAGS, { key: "ReleaseOrganization", value: " " }] }), expected: SUCCESS_TEXT,
+    },
+    {
+        name: "a ReleaseOrganization tag names the organization; links keep the repository",
+        events: [event("SUCCEEDED")], aws: fakes({ tags: [...TAGS, { key: "ReleaseOrganization", value: "example-group" }] }),
+        expected: SUCCESS_TEXT.replace("#example_org ·", "#example_group ·"),
+    },
+    {
+        name: "RELEASE_ORGANIZATION_TAG sets the organization tag name",
+        events: [event("SUCCEEDED")], env: { ...ENV, RELEASE_ORGANIZATION_TAG: "Team" },
+        aws: fakes({ tags: [...TAGS, { key: "ReleaseOrganization", value: "ignored" }, { key: "Team", value: "example-group" }] }),
+        expected: SUCCESS_TEXT.replace("#example_org ·", "#example_group ·"),
+    },
+    {
+        name: "RELEASE_ORGANIZATION wins over the ReleaseOrganization tag",
+        events: [event("SUCCEEDED")], env: { ...ENV, RELEASE_ORGANIZATION: "example-group" },
+        aws: fakes({ tags: [...TAGS, { key: "ReleaseOrganization", value: "ignored" }] }),
         expected: SUCCESS_TEXT.replace("#example_org ·", "#example_group ·"),
     },
     {
