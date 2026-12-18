@@ -33,6 +33,12 @@ test("the notify entry point exports both notification functions", () => {
     assert.equal(result.stdout.trim(), "sendAlarmNotice,sendDeployNotice");
 });
 
+test("the ECR handler loads without the AWS SDK installed", () => {
+    const result = importFromApp(PACKAGE + "/aws/ecr-protect-images");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "createHandler,handler");
+});
+
 test("the aws-cloudwatch entry point loads without the AWS SDK installed", () => {
     const result = importFromApp(PACKAGE + "/notify/aws-cloudwatch");
     assert.equal(result.status, 0, result.stderr);

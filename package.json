@@ -1,6 +1,6 @@
 {
   "name": "@horat1us/release-utils",
-  "version": "7.2.0",
+  "version": "7.3.0",
   "description": "CI/CD utilities: release version bumps, Docker image builds, AWS ECS deploys, CodeBuild Git env export and Telegram deploy and alarm notifications",
   "keywords": [
     "release",
@@ -14,6 +14,7 @@
   ],
   "type": "module",
   "exports": {
+    "./aws/ecr-protect-images": "./aws/ecr/protect-images.mjs",
     "./changes": "./changes/subject.mjs",
     "./notify": "./notify/api.mjs",
     "./notify/aws-cloudwatch": "./notify/aws-cloudwatch.mjs",
@@ -50,6 +51,8 @@
   "peerDependencies": {
     "@aws-sdk/client-cloudwatch": "^3",
     "@aws-sdk/client-codepipeline": "^3",
+    "@aws-sdk/client-ecr": "^3",
+    "@aws-sdk/client-ecs": "^3",
     "@aws-sdk/client-ssm": "^3"
   },
   "peerDependenciesMeta": {
@@ -57,6 +60,12 @@
       "optional": true
     },
     "@aws-sdk/client-codepipeline": {
+      "optional": true
+    },
+    "@aws-sdk/client-ecr": {
+      "optional": true
+    },
+    "@aws-sdk/client-ecs": {
       "optional": true
     },
     "@aws-sdk/client-ssm": {

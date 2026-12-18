@@ -38,6 +38,7 @@ npx --package @horat1us/release-utils <command>
 
 | Import | Provides |
 |---|---|
+| `@horat1us/release-utils/aws/ecr-protect-images` | Lambda `handler(event)` protects running and rollback images in ECR. See [settings and repository setup](docs/aws-ecr-protect-images.md). |
 | `@horat1us/release-utils/changes` | [`parseSubject(subject)`](docs/commit-format.md#parser) |
 | `@horat1us/release-utils/notify` | `sendDeployNotice(deployment, options)` and `sendAlarmNotice(alarm, options)`, see [docs/telegram-notify.md](docs/telegram-notify.md#api) |
 | `@horat1us/release-utils/notify/aws-cloudwatch` | `handler(event)` for CloudWatch alarm state changes. See [settings and EventBridge rule](docs/aws-cloudwatch-notify.md). |

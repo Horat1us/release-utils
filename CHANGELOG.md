@@ -1,5 +1,10 @@
 # Changelog
 
+## [7.3.0] - 2026-12-19
+
+### Added
+- [`aws/ecr-protect-images`](docs/aws-ecr-protect-images.md) maintains per-service ECR tags for active ECS deployments and earlier successful releases (#165).
+
 ## [7.2.0] - 2026-12-18
 
 ### Added
