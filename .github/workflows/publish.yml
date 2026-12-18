@@ -93,6 +93,8 @@ jobs:
 
   announce:
     needs: approved
+    # A failed notify job upstream would otherwise skip this job through the implicit success().
+    if: ${{ !cancelled() && needs.approved.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -119,6 +121,8 @@ jobs:
 
   release:
     needs: approved
+    # A failed notify job upstream would otherwise skip this job through the implicit success().
+    if: ${{ !cancelled() && needs.approved.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
