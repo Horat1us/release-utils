@@ -100,7 +100,7 @@ outputs (1 MB per job) and CodePipeline action outputs (122,880 bytes shared wit
 
 ## GitHub Release notes
 
-`--format=json` is the default. Use `release-changes --match='v*' --format=markdown`
+`--format=json` is the default. Unknown formats exit with status 1. Use `release-changes --match='v*' --format=markdown`
 to print GitHub Release notes for the same range.
 
 ```markdown
@@ -120,10 +120,10 @@ to print GitHub Release notes for the same range.
 The [notice sections](telegram-notify.md#release-changes) keep their order.
 Markdown lists every retained change, including an **Internal** section at the end.
 Each bullet keeps its scope in bold and references in parentheses. A breaking footer
-appears on an indented line below its bullet. The comparison needs both
+appears as an indented quote inside its bullet. The comparison needs both
 `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`. An empty range prints
-`No changes since v7.1.0.` and a truncated one starts with a count such as
-`200+ changes since v7.1.0`.
+`No changes since v7.1.0.` and a truncated one shows the full count, for example
+`210 changes since v7.1.0`.
 
 In a tag workflow, give the release job `contents: write` separately from the
 publish job that has `id-token: write`. The command prints Markdown and `gh`

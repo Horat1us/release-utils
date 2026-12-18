@@ -13,6 +13,11 @@ const { values } = parseArgs({
     },
 });
 
+if (!["json", "markdown"].includes(values.format)) {
+    console.error("Expected --format=json or --format=markdown");
+    process.exit(1);
+}
+
 try {
     const changes = collect(values);
     console.log(values.format === "markdown" ? markdown(changes, process.env) : JSON.stringify(changes));

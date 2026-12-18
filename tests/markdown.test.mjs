@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { markdown } from "../changes/markdown.mjs";
 
 const github = { GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "example-org/example-api" };
@@ -17,7 +18,7 @@ test("breaking changes keep the scope, references and footer", () => {
 
 ## ⚠️ Breaking changes
 - **api:** Drop v1 (ABC-12, #61)
-  Use v2.
+  > Use v2.
 
 ${link}`);
 });
@@ -44,6 +45,12 @@ for (const [type, title] of [["fix", "🐛 Fixes"], ["perf", "⚡ Improvements"]
     });
 }
 
+test("unknown format exits 1 and lists the supported formats", () => {
+    const result = spawnSync(process.execPath, ["changes/index.mjs", "--format=md"], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /json.*markdown/);
+});
+
 test("empty range", () => {
     assert.equal(markdown(range(), github), "No changes since v1.");
 });
@@ -51,6 +58,6 @@ test("empty range", () => {
 test("truncated range ends with the compare link", () => {
     const changes = range(...Array(200).fill({ type: "fix", description: "retry" }));
     const notes = markdown({ ...changes, truncated: true, total: 210 }, github);
-    assert.ok(notes.startsWith("200+ changes since v1\n"));
+    assert.ok(notes.startsWith("210 changes since v1\n"));
     assert.ok(notes.endsWith(link));
 });

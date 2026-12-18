@@ -12,7 +12,7 @@ export function markdown(changes, { GITHUB_SERVER_URL, GITHUB_REPOSITORY }) {
             const prefix = scope ? `**${scope}:** ` : "";
             const suffix = refs?.length ? ` (${refs.join(", ")})` : "";
             lines.push(`- ${prefix}${description}${suffix}`);
-            if (breakingNote) lines.push(`  ${breakingNote}`);
+            if (breakingNote) lines.push(`  > ${breakingNote}`);
         }
     }
 
