@@ -1,6 +1,6 @@
 # Changelog
 
-## [7.2.0] - Unreleased
+## [7.2.0] - 2026-12-18
 
 ### Added
 - [`sendAlarmNotice`](docs/telegram-notify.md#alarm-notices) sends Telegram alarm state changes and distinguishes recovery from an initial OK ([#137](https://github.com/horat1us-oss/release-utils/issues/137)).
@@ -13,6 +13,9 @@
 - [`release-changes`](docs/release-changes.md) lists first-parent changes since a tag or explicit ref as JSON (#157).
 - [Deploy notices](docs/telegram-notify.md#release-changes) group release changes and link to the full comparison (#158).
 - [`release-changes --format=markdown`](docs/release-changes.md#github-release-notes) writes GitHub Release notes (#159).
+
+### Changed
+- The package publish workflow reports a staged release as `#waiting` at `npm / Approve`, instead of a success linking to the npm version page, which returns 404 until approval. A second job polls the registry for up to 5.5 hours and sends the success notice with that link once the release is approved.
 
 ### Fixed
 - `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.

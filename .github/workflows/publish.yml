@@ -67,8 +67,39 @@ jobs:
           fi
           args=(--release-type=package --environment=production)
           if [ "$RELEASE_STATUS" = success ]; then
-            # Staged: the npm page returns 404 until a maintainer approves the release on npmjs.com.
-            version="$(node -p 'require("./package.json").version')"
-            args+=(--tags=staged "--url=https://www.npmjs.com/package/@horat1us/release-utils/v/$version")
+            # Staged: the release waits for a maintainer's approval; the approved job reports it.
+            args+=(--tags=staged --status=waiting "--step=npm / Approve"
+              "--note=Approve the staged release on npmjs.com (Staged Packages) or with npm stage approve.")
           fi
           node ./notify/index.mjs "${args[@]}"
+
+  approved:
+    needs: publish
+    # npm sends no event when a staged release is approved, so this job polls the registry.
+    # A later approval, or a rejection, ends the job at its timeout without a notice.
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the approval, then send the Telegram notification
+        env:
+          TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_MAP: ${{ vars.TELEGRAM_THREAD_MAP }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_API_KEY" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::notice::TELEGRAM_BOT_API_KEY or TELEGRAM_CHAT_ID is not set, so no Telegram notification is sent"
+            exit 0
+          fi
+          version="$(node -p 'require("./package.json").version')"
+          until npm view "@horat1us/release-utils@$version" version >/dev/null 2>&1; do
+            sleep 60
+          done
+          node ./notify/index.mjs --release-type=package --environment=production --status=success \
+            "--url=https://www.npmjs.com/package/@horat1us/release-utils/v/$version"
