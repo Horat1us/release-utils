@@ -26,6 +26,7 @@ npx --package @horat1us/release-utils <command>
 | Command | Script | Description | Documentation |
 |---|---|---|---|
 | `commit-format` | `changes/check-title.mjs` | Check a pull request title | [docs/commit-format.md](docs/commit-format.md) |
+| `release-changes` | `changes/index.mjs` | List changes since a release tag or commit | [docs/release-changes.md](docs/release-changes.md) |
 | `telegram-notify-deploy` | `notify/index.mjs` | Send build and deploy status notifications to Telegram | [docs/telegram-notify.md](docs/telegram-notify.md) |
 | `codebuild-export-git-env` | `aws/codebuild/export-git-env.mjs` | Export allowlisted Git and AWS CodeBuild metadata as JSON | [docs/codebuild-export-git-env.md](docs/codebuild-export-git-env.md) |
 | `export-json-env` | `env/export-json.mjs` | Export the top-level fields of a JSON file such as `meta.json` as environment variables | [docs/export-json-env.md](docs/export-json-env.md) |

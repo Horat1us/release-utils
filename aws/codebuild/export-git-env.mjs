@@ -46,6 +46,7 @@ const ALLOWED_KEYS = [
     "RELEASE_STATUS",
     "RELEASE_STEP",
     "RELEASE_NOTE",
+    "RELEASE_CHANGES",
     "META_VERSION",
 ];
 
