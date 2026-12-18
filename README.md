@@ -25,6 +25,7 @@ npx --package @horat1us/release-utils <command>
 
 | Command | Script | Description | Documentation |
 |---|---|---|---|
+| `commit-format` | `changes/check-title.mjs` | Check a pull request title | [docs/commit-format.md](docs/commit-format.md) |
 | `telegram-notify-deploy` | `notify/index.mjs` | Send build and deploy status notifications to Telegram | [docs/telegram-notify.md](docs/telegram-notify.md) |
 | `codebuild-export-git-env` | `aws/codebuild/export-git-env.mjs` | Export allowlisted Git and AWS CodeBuild metadata as JSON | [docs/codebuild-export-git-env.md](docs/codebuild-export-git-env.md) |
 | `export-json-env` | `env/export-json.mjs` | Export the top-level fields of a JSON file such as `meta.json` as environment variables | [docs/export-json-env.md](docs/export-json-env.md) |
@@ -36,6 +37,7 @@ npx --package @horat1us/release-utils <command>
 
 | Import | Provides |
 |---|---|
+| `@horat1us/release-utils/changes` | [`parseSubject(subject)`](docs/commit-format.md#parser) |
 | `@horat1us/release-utils/notify` | `sendDeployNotice(deployment, options)` and `sendAlarmNotice(alarm, options)`, see [docs/telegram-notify.md](docs/telegram-notify.md#api) |
 | `@horat1us/release-utils/notify/aws-cloudwatch` | `handler(event)` for CloudWatch alarm state changes. See [settings and EventBridge rule](docs/aws-cloudwatch-notify.md). |
 | `@horat1us/release-utils/notify/aws-codepipeline` | `handler(event)`, an AWS Lambda handler for CodePipeline execution events, see [docs/aws-codepipeline-notify.md](docs/aws-codepipeline-notify.md) |
