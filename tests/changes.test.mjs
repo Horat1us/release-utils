@@ -47,10 +47,18 @@ test("previous tag, repeated globs, first parent and explicit end", t => {
 
 test("explicit ancestor and both breaking footers", t => {
     const { commit, read } = repo(t);
-    commit("fix: first", "BREAKING CHANGE: use v2");
+    commit("feat(api)!: drop the v1 payload", `* feat(api)!: drop the v1 payload
+
+BREAKING CHANGE: send v2 requests.
+
+* chore: tidy the fixtures
+
+* docs: update the guide
+
+Co-authored-by: Example <e@example.org>`);
     commit("second", "BREAKING-CHANGE: " + "x".repeat(301));
     const { commits } = read("--since=HEAD~2");
-    assert.deepEqual(commits.map(c => [c.breaking, c.breakingNote]), [[true, "x".repeat(300)], [true, "use v2"]]);
+    assert.deepEqual(commits.map(c => [c.breaking, c.breakingNote]), [[true, "x".repeat(300)], [true, "send v2 requests."]]);
 });
 
 test("a range of only version bumps is empty", t => {

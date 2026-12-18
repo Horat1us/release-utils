@@ -75,6 +75,7 @@ jobs:
     env:
       RELEASE_CHANGES: ${{ needs.build.outputs.changes }}
     steps:
+      - uses: actions/checkout@v7
       - run: npx --yes -p @horat1us/release-utils@7.2.0 telegram-notify-deploy --release-type=package --environment=production
 ```
 

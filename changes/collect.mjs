@@ -33,7 +33,7 @@ export function collect({ commit = "HEAD", since, match = [], exclude = [] }) {
         const footer = /^BREAKING[ -]CHANGE:([\s\S]*)/m.exec(fields[i + 2]);
         if (footer) {
             entry.breaking = true;
-            const note = footer[1].split(/\n(?:[\w-]+: |[\w-]+ #)/, 1)[0].trim().replace(/\s*\n\s*/g, " ");
+            const note = footer[1].split(/\n(?:[ \t]*\n|[\w-]+: |[\w-]+ #)/, 1)[0].trim().replace(/\s*\n\s*/g, " ");
             if (note) entry.breakingNote = Array.from(note).slice(0, 300).join("");
         }
         commits.push(entry);
