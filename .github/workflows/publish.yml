@@ -74,12 +74,26 @@ jobs:
           node ./notify/index.mjs "${args[@]}"
 
   approved:
-    needs: publish
+    # After the waiting notice, so a quick approval cannot announce success first; a failed notice does not stop it.
+    needs: [publish, notify]
     # npm sends no event when a staged release is approved, so this job polls the registry.
     # A later approval, or a rejection, ends the job at its timeout without a notice or a GitHub Release.
-    if: needs.publish.result == 'success'
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
+    permissions: {}
+
+    steps:
+      - name: Wait for the approval
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          until [ "$(npm view "@horat1us/release-utils@$version" version 2>/dev/null)" = "$version" ]; do
+            sleep 60
+          done
+
+  announce:
+    needs: approved
+    runs-on: ubuntu-latest
     permissions:
       contents: read
 
@@ -88,12 +102,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Wait for the approval
-        run: |
-          version="$(node -p 'require("./package.json").version')"
-          until npm view "@horat1us/release-utils@$version" version >/dev/null 2>&1; do
-            sleep 60
-          done
       - name: Send the Telegram notification
         env:
           TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
@@ -125,6 +133,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node ./changes/index.mjs --match='v*' --format=markdown > notes.md
+          # Without history the notes are empty; fail rather than publish or overwrite them blank.
+          test -s notes.md
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
           else
