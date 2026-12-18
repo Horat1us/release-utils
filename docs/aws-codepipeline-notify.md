@@ -91,12 +91,16 @@ Environment variables of the function. Each Telegram setting can instead be give
 - **Project:** the `ReleaseProject` tag names the project in the header and its hashtag, so pipelines that build from one repository can be told apart. Without the tag, or with an empty value, the project is the repository name. The commit link and the repository link still come from the source action. The default is not `Project`, a tag often used for cost allocation with a wider name than one pipeline.
 - **Organization:** `RELEASE_ORGANIZATION` on the function, then the `ReleaseOrganization` tag, then the repository owner. The tag names the organization of a run that fails at the source action, which has no repository, when one function serves pipelines of several organizations. An empty tag value falls back to the repository owner. Links keep the repository owner.
 - **Source action** (the action of category `Source`): `CommitId`, `CommitMessage`, `AuthorDisplayName`, `BranchName` and `FullRepositoryName` (`owner/repo`, split into organization and project, unless the `ReleaseOrganization` and `ReleaseProject` tags name them). The commit link, the repository link and the Diff against the previous commit appear only when `ProviderType` is `GitHub`.
-- **Version:** the `META_VERSION` output variable of any action. Without it the header shows the branch. Export it from a CodeBuild action in `buildspec.yml`:
+- **Version:** the `META_VERSION` output variable of any action. Without it the header shows the branch.
+- **Release changes:** the `RELEASE_CHANGES` output variable of any action supplies
+  [grouped changes](telegram-notify.md#release-changes). Without it the single commit stays.
+  [Set the value during the build](release-changes.md) and export it alongside the version in `buildspec.yml`:
 
   ```yaml
   env:
     exported-variables:
       - META_VERSION
+      - RELEASE_CHANGES
   ```
 
 - **Failed step:** on a failed execution, the failed action that updated last, as `<stage> / <action>`, so a retried action is named once.

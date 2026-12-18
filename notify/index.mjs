@@ -47,6 +47,7 @@ export const sendNotification = async ({
         ? loadGitHubContext(env)
         : loadAwsContext(variables, env, { now });
 
+    context.changes = variables?.RELEASE_CHANGES || env.RELEASE_CHANGES;
     return await deliver(
         { ...context, status: release.status ?? context.status },
         { ...telegram, ...release },
