@@ -10,6 +10,7 @@ import { sendAlarmNoticeWith, sendDeployNoticeWith } from "./deliver.mjs";
  *   organization?: string, project?: string, environment?: string, releaseType?: string,
  *   version?: string, tag?: string, branch?: string,
  *   commit?: { sha?: string, url?: string, message?: string, author?: string },
+ *   changes?: { from: string, fromSha: string, toSha: string, total: number, truncated: boolean, commits: object[] },
  *   previousCommit?: string, repositoryUrl?: string, actor?: string, tags?: string[],
  *   releaseUrl?: { url: string, style?: 'link'|'button' },
  *   run?: { provider?: string, label: string, url: string, number?: string|number, durationMs?: number },

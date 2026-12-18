@@ -103,6 +103,7 @@ export const createHandler = ({
             status, organization: trim(vars.RELEASE_ORGANIZATION) || organizationTag || organization, project: projectTag || repositoryName, environment, releaseType,
             tags: tagValue(tags, trim(vars.NOTIFICATION_TAGS_TAG) || "NotificationTags")?.split(/\s+/),
             version: actions.map((action) => action.output?.outputVariables?.META_VERSION).find(Boolean),
+            changes: actions.map((action) => action.output?.outputVariables?.RELEASE_CHANGES).find(Boolean),
             branch: sourceVars.BranchName,
             commit: { sha, message: sourceVars.CommitMessage, author: sourceVars.AuthorDisplayName, url: github && sha ? `${repositoryUrl}/commit/${sha}` : undefined },
             previousCommit: github ? previous?.sourceRevisions?.find((revision) => revision.actionName === source.actionName)?.revisionId : undefined,

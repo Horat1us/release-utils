@@ -1,3 +1,4 @@
+import { groupChanges, readChanges, summary } from "./changes.mjs";
 import { toHashtag } from "./hashtag.mjs";
 import { RELEASE_TYPES, ENVIRONMENTS, NON_PRODUCTION } from "./config.mjs";
 
@@ -14,6 +15,7 @@ export { toHashtag };
  * @property {string} [branch]
  * @property {string} [commitUrl]
  * @property {string} [author]
+ * @property {string|object} [changes]
  * @property {string} [commitMessage]
  * @property {string} [shortCommit]
  * @property {string} [headCommit]
@@ -133,24 +135,65 @@ export function buildPayload(context, config) {
             + `<a href="${escapeHtml(run.url)}">${escapeHtml(run.label)}${number}</a>`
             + (run.durationMs !== undefined ? ` (${formatDuration(run.durationMs)})` : ""));
     }
-    if (repoUrl && headCommit && prevCommit && !/^0+$/.test(prevCommit) && prevCommit !== headCommit) {
+    const changes = readChanges(context.changes);
+    if (changes && repoUrl) {
+        const compare = `${repoUrl}/compare/${changes.fromSha}...${changes.toSha}`;
+        ciLine.push(`<a href="${escapeHtml(compare)}">All changes</a>`);
+    } else if (repoUrl && headCommit && prevCommit && !/^0+$/.test(prevCommit) && prevCommit !== headCommit) {
         ciLine.push(`<a href="${escapeHtml(`${repoUrl}/compare/${prevCommit}...${headCommit}`)}">Diff</a>`);
     }
     if (releaseUrl?.style === 'link') {
         ciLine.push(`<a href="${escapeHtml(releaseUrl.url)}">Open ↗</a>`);
     }
 
-    const message = [
+    const before = [
         header,
         status === "failed" && step && `Failed at <b>${escapeHtml(String(step))}</b>`,
         status === "waiting" && step && `Waiting at <b>${escapeHtml(String(step))}</b>`,
         note && `<blockquote>${escapeHtml(note)}</blockquote>`,
-        shortenedText && `<blockquote expandable>${escapeHtml(shortenedText)}</blockquote>`,
+    ].filter(Boolean);
+    const after = [
         commitLine.join(" · "),
         hashtags,
         ciLine.join(" · "),
-    ].filter(Boolean).join("\n\n");
+    ].filter(Boolean);
+    const fixed = [...before, ...after].join("\n\n").replace(/<[^>]+>/g, "").replace(/&\w+;|&#039;/g, "_");
+    const content = changes ? releaseNotes(changes, 4096 - fixed.length - 2)
+        : shortenedText && `<blockquote expandable>${escapeHtml(shortenedText)}</blockquote>`;
+    const message = [...before, content, ...after].filter(Boolean).join("\n\n");
     return telegramPayload(message, status, config, resolveThread(config, status));
+}
+
+function shorten(text, limit) {
+    return text.length <= limit ? text : text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
+function releaseNotes(changes, budget) {
+    if (budget <= 0) return "";
+    const sections = groupChanges(changes);
+    const intro = shorten(summary(changes, sections), budget);
+    let remaining = budget - intro.length - 1;
+    const lines = [];
+    function append(text, bold = false) {
+        if (remaining < text.length) return false;
+        remaining -= text.length + 1;
+        lines.push(bold ? `<b>${escapeHtml(text)}</b>` : escapeHtml(text));
+        return true;
+    }
+    for (const { title, items, label } of sections) {
+        if (title === "Internal") {
+            if (sections.length > 1) append(label(items.length));
+            continue;
+        }
+        if (remaining < title.length + 4) break;
+        append(title, true);
+        for (const { description } of items.slice(0, 5)) {
+            if (remaining < 3) break;
+            append("• " + shorten(description, remaining - 2));
+        }
+        if (items.length > 5 && !append("  +" + label(items.length - 5).replace(" ", " more "))) break;
+    }
+    return escapeHtml(intro) + (lines.length ? `\n<blockquote expandable>${lines.join("\n")}</blockquote>` : "");
 }
 
 const ALARM_EMOJI = { alarm: "🔴", ok: "🟢", insufficient_data: "⚪" };

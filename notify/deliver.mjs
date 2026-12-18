@@ -29,6 +29,7 @@ export const sendDeployNoticeWith = async (deployment, options, internals = {}) 
         branch: rest.branch,
         commitUrl: commit.url,
         author: commit.author,
+        changes: rest.changes,
         commitMessage: commit.message,
         shortCommit: commit.sha,
         headCommit: commit.sha,
