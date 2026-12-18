@@ -184,8 +184,8 @@ The summary stays visible above one expandable quote. Each section shows up to
 five descriptions, oldest first, then a count of the rest. Scope, references and
 breaking notes stay out of the quote. The quote shrinks to fit the 4096-character
 message limit. **All changes** replaces **Diff** and compares the two full SHAs
-when a repository URL is available. A truncated range shows the retained count
-(`200+ changes since v7.1.0`). An empty range shows `No changes since v7.1.0`
+when a repository URL is available. A truncated range shows the full count
+(`220 changes since v7.1.0`). An empty range shows `No changes since v7.1.0`
 without a quote.
 
 ## CLI Flags

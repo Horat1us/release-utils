@@ -59,10 +59,10 @@ test("each section shows five oldest entries and the remainder", () => {
     assert.doesNotMatch(message, /• (Feat|Fix) [67]/);
 });
 
-test("200 retained changes use the truncated summary", () => {
+test("truncated summary uses the full count of changes", () => {
     const changes = range(...Array(200).fill({ type: "feat", description: "add" }));
     const message = render({ ...changes, truncated: true, total: 220 });
-    assert.match(message, /200\+ changes since v1/);
+    assert.match(message, /220 changes since v1/);
     assert.match(message, /\+195 more features/);
 });
 

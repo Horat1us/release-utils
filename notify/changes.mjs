@@ -47,9 +47,9 @@ export function groupChanges({ commits }) {
     }));
 }
 
-export function summary({ total, truncated, commits, from }, sections, separator = " · ") {
+export function summary({ total, truncated, from }, sections, separator = " · ") {
     if (!total) return `No changes since ${from}`;
-    if (truncated) return `${commits.length}+ changes since ${from}`;
+    if (truncated) return `${total} changes since ${from}`;
     const visible = sections.filter(section => section.title !== "Internal");
     const counts = (visible.length ? visible : sections).map(section => section.label(section.items.length));
     return `${counts.join(separator)}${separator === " · " ? separator : " "}since ${from}`;
