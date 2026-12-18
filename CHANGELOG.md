@@ -12,6 +12,7 @@
 - [`commit-format`](docs/commit-format.md) checks pull request titles with the exported `parseSubject` parser (#156).
 - [`release-changes`](docs/release-changes.md) lists first-parent changes since a tag or explicit ref as JSON (#157).
 - [Deploy notices](docs/telegram-notify.md#release-changes) group release changes and link to the full comparison (#158).
+- [`release-changes --format=markdown`](docs/release-changes.md#github-release-notes) writes GitHub Release notes (#159).
 
 ### Fixed
 - `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.
