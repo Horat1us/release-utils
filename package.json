@@ -36,6 +36,7 @@
   "homepage": "https://github.com/horat1us-oss/release-utils#readme",
   "bin": {
     "commit-format": "changes/check-title.mjs",
+    "release-changes": "changes/index.mjs",
     "release": "release.mjs",
     "docker-build": "docker/build.sh",
     "telegram-notify-deploy": "notify/index.mjs",

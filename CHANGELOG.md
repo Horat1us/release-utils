@@ -10,6 +10,7 @@
 - [Waiting notices](docs/telegram-notify.md#waiting-for-approval) show a step and note. Deployment topics can match the release status ([#150](https://github.com/horat1us-oss/release-utils/issues/150)).
 - [CodePipeline manual approvals](docs/aws-codepipeline-notify.md#manual-approvals) send waiting notices with an optional separate chat and topic ([#151](https://github.com/horat1us-oss/release-utils/issues/151)).
 - [`commit-format`](docs/commit-format.md) checks pull request titles with the exported `parseSubject` parser (#156).
+- [`release-changes`](docs/release-changes.md) lists first-parent changes since a tag or explicit ref as JSON (#157).
 
 ### Fixed
 - `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.
