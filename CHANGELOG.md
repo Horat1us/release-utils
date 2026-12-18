@@ -15,7 +15,7 @@
 - [`release-changes --format=markdown`](docs/release-changes.md#github-release-notes) writes GitHub Release notes (#159).
 
 ### Changed
-- The package publish workflow reports a staged release as `#waiting` at `npm / Approve`, instead of a success linking to the npm version page, which returns 404 until approval. A second job polls the registry for up to 5.5 hours and sends the success notice with that link once the release is approved.
+- The package publish workflow reports a staged release as `#waiting` at `npm / Approve`, instead of a success linking to the npm version page, which returns 404 until approval. A second job polls the registry for up to 5.5 hours. Once the release is approved, it sends the success notice with that link and the changes since the previous tag, and a third job creates the GitHub Release with its notes from `release-changes --format=markdown`.
 
 ### Fixed
 - `checkEnvironment` now rejects inherited names such as `constructor` for both deployment and alarm notices.

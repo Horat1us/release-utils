@@ -76,7 +76,7 @@ jobs:
   approved:
     needs: publish
     # npm sends no event when a staged release is approved, so this job polls the registry.
-    # A later approval, or a rejection, ends the job at its timeout without a notice.
+    # A later approval, or a rejection, ends the job at its timeout without a notice or a GitHub Release.
     if: needs.publish.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 330
@@ -86,8 +86,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Wait for the approval, then send the Telegram notification
+      - name: Wait for the approval
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          until npm view "@horat1us/release-utils@$version" version >/dev/null 2>&1; do
+            sleep 60
+          done
+      - name: Send the Telegram notification
         env:
           TELEGRAM_BOT_API_KEY: ${{ secrets.TELEGRAM_BOT_API_KEY }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -98,8 +105,28 @@ jobs:
             exit 0
           fi
           version="$(node -p 'require("./package.json").version')"
-          until npm view "@horat1us/release-utils@$version" version >/dev/null 2>&1; do
-            sleep 60
-          done
+          export RELEASE_CHANGES="$(node ./changes/index.mjs --match='v*')"
           node ./notify/index.mjs --release-type=package --environment=production --status=success \
             "--url=https://www.npmjs.com/package/@horat1us/release-utils/v/$version"
+
+  release:
+    needs: approved
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node ./changes/index.mjs --match='v*' --format=markdown > notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          fi
